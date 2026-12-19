@@ -19,6 +19,10 @@
 
 切换页面会在内存中保留参数和最近一次成功结果。退出前请导出所需数据。原始数据窗口提供日志和引擎生成的 JSON（如有）。
 
+## 结果翻页
+
+随机统计、飞船搜索和反应搜索共用分页栏。点击页码输入目标页，按回车跳转，按 Esc 取消。两端按钮直达第一页和最后一页。长按左右箭头可连续翻页，释放后停止。搜索或切换分类时回到第一页。
+
 ## 高级设置
 
 展开左侧的「高级设置」可调整以下选项。收起后设置继续生效，标题会标记已修改的项数。切换模式时，不适用于当前模式的参数会自动隐藏并从命令中移除。点击「重置」可恢复该页默认值。「查看命令与帮助」展示当前参数和引擎帮助，省略用于生成界面预览的临时输出文件。
@@ -49,6 +53,6 @@
 dotnet run --project tests -c Release
 ~~~
 
-构建脚本检出 [gol-search 5a036dd](https://github.com/JDK8u341/gol-search/tree/5a036dde3bb1bae8dd73f77b81a2aef115d157d4)，在构建目录应用 progress.patch，再通过上游脚本编译。输出目录为 bin/v0.4.0，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。修改补丁后请在全新构建目录重新编译。
+构建脚本检出 [gol-search 5a036dd](https://github.com/JDK8u341/gol-search/tree/5a036dde3bb1bae8dd73f77b81a2aef115d157d4)，在构建目录应用 progress.patch，再通过上游脚本编译。输出目录为 bin/v0.4.1，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。修改补丁后请在全新构建目录重新编译。
 
 补丁仅在设置 GOL_DESKTOP_PROGRESS 时通过标准错误流输出 @golx 计数和 @lut 规则表。正常命令行输出和结果文件格式保持不变。引擎采用 Apache-2.0 许可，见 golx-LICENSE.txt。

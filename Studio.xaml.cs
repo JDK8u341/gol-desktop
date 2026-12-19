@@ -42,7 +42,7 @@ public partial class Studio : Window
     public Studio()
     {
         InitializeComponent();
-        var decoder = new System.Windows.Media.Imaging.IconBitmapDecoder(new Uri("pack://application:,,,/assets/Gol.ico"),
+        var decoder = new System.Windows.Media.Imaging.IconBitmapDecoder(new Uri("pack://application:,,,/GolDesktop;component/assets/Gol.ico"),
             System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
         Brand.Source = decoder.Frames.MaxBy(frame => frame.PixelWidth);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 18);

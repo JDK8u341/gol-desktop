@@ -135,7 +135,7 @@ public partial class Studio
         var right = new Grid();
         At(grid, right, 2);
         Body(grid);
-        int page = 0;
+        Entry[] filtered = [];
         const int perPage = 7;
         string filter = "全部";
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 11) };
@@ -151,31 +151,20 @@ public partial class Studio
         Dock(left, top);
         var cats = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         if (census) Dock(left, cats);
-        var footer = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var pages = Label("");
-        var more = ActionButton("", "\uE76C");
-        var less = ActionButton("", "\uE76B");
-        more.ToolTip = "下一页";
-        less.ToolTip = "上一页";
-        foreach (var b in new[] { more, less })
-        {
-            b.Margin = new Thickness(5, 0, 0, 0);
-            b.Padding = new Thickness(9, 6, 9, 6);
-            Dock(footer, b, System.Windows.Controls.Dock.Right);
-        }
-        footer.Children.Add(pages);
-        Dock(left, footer, System.Windows.Controls.Dock.Bottom);
+        var pager = new Pager((Style)Resources["ButtonBaseStyle"]);
+        Dock(left, pager, System.Windows.Controls.Dock.Bottom);
         var list = new StackPanel();
-        left.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var viewport = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        left.Children.Add(viewport);
         var activeRow = entries.FirstOrDefault(x => x.Code == "xq4_153") ?? entries.FirstOrDefault();
         foreach (string cat in new[] { "全部", "静物", "振荡器", "飞船", "其他" })
         {
             if (cat != "全部" && !entries.Any(x => x.Category == cat)) continue;
             var b = new Button { Content = cat, FontSize = 12, Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(0, 0, 2, 0) };
-            b.Click += (_, _) => { filter = cat; page = 0; Draw(); };
+            b.Click += (_, _) => { filter = cat; RefreshFilter(); };
             cats.Children.Add(b);
         }
-        void Draw()
+        void RefreshFilter()
         {
             animation.Stop();
             hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
@@ -185,15 +174,20 @@ public partial class Studio
                 b.Background = b.Content.ToString() == filter ? Tint : Brushes.Transparent;
             }
             string query = search.Text.Trim();
-            var filtered = entries.Where(x => (filter == "全部" || x.Category == filter)
+            filtered = entries.Where(x => (filter == "全部" || x.Category == filter)
                 && (x.Name.Contains(query) || x.Code.Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray();
-            int count = filtered.Length;
-            int last = Math.Max(1, (count + perPage - 1) / perPage);
-            var rows = filtered.Skip(page * perPage).Take(perPage).ToArray();
+            pager.Reset(filtered.Length, perPage);
+            DrawPage();
+        }
+        void DrawPage()
+        {
+            viewport.ScrollToTop();
+            Draw();
+        }
+        void Draw()
+        {
+            var rows = filtered.Skip((pager.Current - 1) * perPage).Take(perPage).ToArray();
             if (!rows.Contains(activeRow)) activeRow = rows.FirstOrDefault();
-            pages.Text = $"共 {count:N0} 项     ·     {page + 1} / {last} 页";
-            more.IsEnabled = page + 1 < last;
-            less.IsEnabled = page > 0;
             list.Children.Clear();
             right.Children.Clear();
             if (activeRow == null)
@@ -249,9 +243,8 @@ public partial class Studio
                 list.Children.Add(button);
             }
         }
-        more.Click += (_, _) => { page++; Draw(); };
-        less.Click += (_, _) => { page--; Draw(); };
-        search.TextChanged += (_, _) => { page = 0; Draw(); };
-        Draw();
+        pager.Changed += DrawPage;
+        search.TextChanged += (_, _) => RefreshFilter();
+        RefreshFilter();
     }
 }

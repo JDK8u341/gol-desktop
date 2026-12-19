@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -9,6 +10,8 @@ static void Check(bool ok, string message)
 }
 static Dispatch Simulate(string flags, bool life = true, bool b0 = false) =>
     Dispatch.Select(flags.Split(' ').Contains, life, b0);
+
+PagerTests.Run();
 
 const string wide = "avx512f avx512bw avx512dq avx512vl avx2";
 const string full = wide + " avx512vpopcntdq bmi2";
