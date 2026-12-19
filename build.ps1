@@ -1,7 +1,7 @@
 param([switch]$ReuseEngine)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$revision = '5a036dde3bb1bae8dd73f77b81a2aef115d157d4'
+$revision = '5391e1b9b9cfd03c9e1598bc04ee65f299a5dcd1'
 if (!$ReuseEngine) {
     $src = "obj/gol-search-$revision"
     if (!(Test-Path "$src/.git")) {
@@ -31,7 +31,7 @@ try {
 } finally {
     $env:GOL_DESKTOP_PROGRESS = $previous
 }
-$out = 'bin/v0.4.1'
+$out = 'bin/v0.4.2'
 dotnet publish GolDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
 if ($LASTEXITCODE) { throw 'Publish failed' }
 Compress-Archive -Path $out/GolDesktop.exe,$out/golx.exe,$out/example.json,$out/golx-LICENSE.txt,$out/glider.rle -DestinationPath bin/GolDesktop-win-x64.zip -Force

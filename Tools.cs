@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 internal record Dispatch(string General, string StageA, string Tile)
 {
-    // gol-search 5a036dd: rule_compiler.cpp (567,624), soup_engine.cpp (2622,5491,5665).
+    // gol-search 5391e1b: rule_compiler.cpp (567,624), soup_engine.cpp (2622,5491,5665).
     internal static Dispatch Select(Func<string, bool> has, bool life, bool b0)
     {
         bool wide = has("avx512f") && has("avx512bw") && has("avx512dq") && has("avx512vl");
@@ -92,7 +92,7 @@ public partial class Studio
             note.LineHeight = 22;
             note.Margin = new Thickness(0, 4, 0, 12);
             body.Children.Add(note);
-            Row(body, "版本", "Gol Desktop 0.4.1   /   golx 5a036dd · CPU");
+            Row(body, "版本", "Gol Desktop 0.4.2   /   golx 5391e1b · CPU");
         }
         else
         {

@@ -53,6 +53,6 @@
 dotnet run --project tests -c Release
 ~~~
 
-构建脚本检出 [gol-search 5a036dd](https://github.com/JDK8u341/gol-search/tree/5a036dde3bb1bae8dd73f77b81a2aef115d157d4)，在构建目录应用 progress.patch，再通过上游脚本编译。输出目录为 bin/v0.4.1，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。修改补丁后请在全新构建目录重新编译。
+构建脚本检出 [gol-search 5391e1b](https://github.com/JDK8u341/gol-search/tree/5391e1b9b9cfd03c9e1598bc04ee65f299a5dcd1)，在构建目录应用 progress.patch，再通过上游脚本编译。输出目录为 bin/v0.4.2，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。修改补丁后请在全新构建目录重新编译。
 
 补丁仅在设置 GOL_DESKTOP_PROGRESS 时通过标准错误流输出 @golx 计数和 @lut 规则表。正常命令行输出和结果文件格式保持不变。引擎采用 Apache-2.0 许可，见 golx-LICENSE.txt。
