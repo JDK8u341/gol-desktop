@@ -40,7 +40,7 @@ public partial class Studio
         Results.Children.Clear();
         Save.Visibility = Details.Visibility = Visibility.Visible;
         string seconds = $"{data.Seconds:N2} 秒";
-        SetState(data.Sample ? "示例" : mode == 6 ? "已检测" : "已完成",
+        SetState(data.Interrupted ? "已停止" : data.Sample ? "示例" : mode == 6 ? "已检测" : "已完成",
             data.Rule + "    ·    " + seconds, data.Sample ? Blue : Teal);
         using var doc = JsonDocument.Parse(data.Json ?? "{}");
         var root = doc.RootElement;
@@ -65,7 +65,7 @@ public partial class Studio
                 Summary(("搜索结果", records.Count.ToString("N0"), "\uE8D4"), ("通过验证", records.Count(x => x.Verified).ToString("N0"), "\uE73E"),
                     ("搜索节点", Pretty(Field(data.Text, "nodes")), "\uE8FD"), ("引擎耗时", Field(data.Text, "elapsed"), "\uE917"));
                 if (records.Count > 0) Browse(records, 0);
-                else Body(Card(Label("在本次搜索范围内没有找到结果，可尝试增大限时或调整参数。", 14)));
+                else Body(Card(Label(data.Interrupted ? "停止时尚未找到结果。" : "在本次搜索范围内没有找到结果，可尝试增大限时或调整参数。", 14)));
                 break;
             case 3:
                 var result = new Entry(Field(data.Text, "apgcode"), Source: data.Source, Period: Int(Field(data.Text, "period")),

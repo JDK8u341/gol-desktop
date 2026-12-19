@@ -53,6 +53,8 @@
 dotnet run --project tests -c Release
 ~~~
 
-构建脚本检出 [gol-search 5391e1b](https://github.com/JDK8u341/gol-search/tree/5391e1b9b9cfd03c9e1598bc04ee65f299a5dcd1)，在构建目录应用 progress.patch，再通过上游脚本编译。输出目录为 bin/v0.4.2，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。修改补丁后请在全新构建目录重新编译。
+构建脚本检出 [gol-search 5391e1b](https://github.com/JDK8u341/gol-search/tree/5391e1b9b9cfd03c9e1598bc04ee65f299a5dcd1)，在构建目录应用 progress.patch，再通过上游脚本编译。输出目录为 bin/v0.4.3，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。修改补丁后请在全新构建目录重新编译。
 
 补丁仅在设置 GOL_DESKTOP_PROGRESS 时通过标准错误流输出 @golx 计数和 @lut 规则表。正常命令行输出和结果文件格式保持不变。引擎采用 Apache-2.0 许可，见 golx-LICENSE.txt。
+
+飞船和反应搜索点「停止运行」后会显示已接收的完整结果，可继续预览、翻页和导出。支持种子的任务默认每次运行自动生成种子，取消高级设置中的「每次运行自动生成」可固定种子。

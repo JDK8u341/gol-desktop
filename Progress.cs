@@ -8,6 +8,7 @@ public partial class Studio
 {
     string phase = "", lut = "";
     long done, nodes;
+    readonly List<string> captured = [];
     double searchStart;
     readonly List<(double Time, long Value)> points = [];
     readonly ProgressBar live = new() { Height = 12, Margin = new Thickness(0, 15, 0, 12) };
@@ -51,6 +52,18 @@ public partial class Studio
         while (await reader.ReadLineAsync() is { } line)
         {
             if (line.StartsWith("@lut ") && line.Length == 517) { lut = line[5..]; continue; }
+            if (line.StartsWith("@record "))
+            {
+                // A forced stop can truncate the final pipe write.
+                try
+                {
+                    var json = line[8..];
+                    using var record = System.Text.Json.JsonDocument.Parse(json);
+                    captured.Add(json);
+                }
+                catch (System.Text.Json.JsonException) { }
+                continue;
+            }
             var values = line.Split(' ');
             if (values.Length == 4 && values[0] == "@golx" && long.TryParse(values[2], out var count)
                 && long.TryParse(values[3], out var explored))

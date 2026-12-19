@@ -1,9 +1,9 @@
 diff --git a/include/golx/progress.hpp b/include/golx/progress.hpp
 new file mode 100644
-index 0000000..b563b02
+index 0000000..19b081f
 --- /dev/null
 +++ b/include/golx/progress.hpp
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,66 @@
 +#pragma once
 +// Modified for Gol Desktop. One CLI invocation runs one task.
 +// Emit machine-readable counters only when the desktop explicitly opts in.
@@ -13,6 +13,8 @@ index 0000000..b563b02
 +#include <cstdlib>
 +#include <cstdint>
 +#include <mutex>
++#include <functional>
++#include <string>
 +
 +namespace desktop {
 +inline const bool enabled = std::getenv("GOL_DESKTOP_PROGRESS") != nullptr;
@@ -53,17 +55,23 @@ index 0000000..b563b02
 +inline void visit(uint64_t n) {
 +    if (!enabled) return;
 +    const auto count = nodes.fetch_add(n, std::memory_order_relaxed) + n;
-+    if (n > 1 || count % 64 == 0) report("search");
++    if (n > 1 || count < 64 || count % 64 == 0) report("search");
 +}
 +
-+inline void found() {
++template<class T> inline std::function<std::string(const T&)> serialize;
++template<class T> inline void found(const T& record) {
 +    if (!enabled) return;
++    if (serialize<T>) {
++        auto json = serialize<T>(record);
++        std::fprintf(stderr, "@record %s\n", json.c_str());
++        std::fflush(stderr);
++    }
 +    done.fetch_add(1, std::memory_order_relaxed);
 +    report("search");
 +}
 +} // namespace desktop
 diff --git a/src/cli/main.cpp b/src/cli/main.cpp
-index 3888d7b..631770d 100644
+index 3888d7b..c0190b0 100644
 --- a/src/cli/main.cpp
 +++ b/src/cli/main.cpp
 @@ -1,2 +1,4 @@
@@ -77,31 +85,35 @@ index 3888d7b..631770d 100644
 +    desktop::send_rule(rule);
      const CompiledRule compiled(rule);
      const SoupResult res = run_soup_search(cfg, rule, compiled);
-@@ -659,4 +662,5 @@ int cmd_ship(int argc, char** argv) {
+@@ -659,5 +662,7 @@ int cmd_ship(int argc, char** argv) {
 
      const RuleSpec rule = parse_rule(rule_str);
 +    desktop::send_rule(rule);
      const CompiledRule compiled(rule);
++    if (desktop::enabled) desktop::serialize<SearchRecord> = serialize_ship_record_json;
      const ShipResult res = run_ship_search(cfg, rule, compiled);
-@@ -814,4 +818,5 @@ int cmd_react(int argc, char** argv) {
+
+@@ -814,5 +819,7 @@ int cmd_react(int argc, char** argv) {
 
      const RuleSpec rule = parse_rule(rule_str);
 +    desktop::send_rule(rule);
      const CompiledRule compiled(rule);
++    if (desktop::enabled) desktop::serialize<SearchRecord> = [&cfg](const SearchRecord& r) { return serialize_react_record_json(r, cfg); };
      ReactResult res = run_react_search(cfg, rule, compiled);
-@@ -990,4 +995,5 @@ int cmd_verify(int argc, char** argv) {
+
+@@ -990,4 +997,5 @@ int cmd_verify(int argc, char** argv) {
 
      const RuleSpec rule = parse_rule(effective_rule);
 +    desktop::send_rule(rule);
      if (rule.lut[0] != 0) {
          std::cerr << "[golx verify] FAIL: B0 rules flip empty space and are unsupported in bounded verification\n";
-@@ -1018,4 +1024,5 @@ int cmd_verify(int argc, char** argv) {
+@@ -1018,4 +1026,5 @@ int cmd_verify(int argc, char** argv) {
          for (int t = 1; t <= expected_period; ++t) {
              grid.step(1);
 +            desktop::advance("verify", 1, expected_period);
              if (grid.population() == 0) {
                  std::cerr << "[golx verify] FAIL: Pattern died at generation " << t
-@@ -1056,5 +1063,8 @@ int cmd_verify(int argc, char** argv) {
+@@ -1056,5 +1065,8 @@ int cmd_verify(int argc, char** argv) {
      // Auto-detect period / stabilization up to max_gen
      const int max_p = std::min(max_gen, 4096);
 +    desktop::verifying = desktop::enabled;
@@ -110,7 +122,7 @@ index 3888d7b..631770d 100644
 +    desktop::report("verify", true);
      if (!pinfo.periodic || pinfo.pathological) {
          std::cerr << "[golx verify] FAIL: Pattern did not stabilize or show periodicity within max_gen="
-@@ -1109,6 +1119,10 @@ int cmd_rule_info(int argc, char** argv) {
+@@ -1109,6 +1121,10 @@ int cmd_rule_info(int argc, char** argv) {
      const CpuFeatures cpu = detect_cpu_features();
      const RuleSpec rule = parse_rule(rule_str);
 +    desktop::send_rule(rule);
@@ -121,19 +133,19 @@ index 3888d7b..631770d 100644
 +    desktop::advance("rule", 1, 3);
 
      std::cout << "canonical_name:   " << rule.canonical_name << "\n";
-@@ -1205,4 +1219,5 @@ int cmd_bench(int argc, char** argv) {
+@@ -1205,4 +1221,5 @@ int cmd_bench(int argc, char** argv) {
      const auto tc0 = std::chrono::steady_clock::now();
      const RuleSpec rule = parse_rule(rule_str);
 +    desktop::send_rule(rule);
      const CompiledRule compiled(rule, cpu);
      const auto tc1 = std::chrono::steady_clock::now();
-@@ -1237,4 +1252,5 @@ int cmd_bench(int argc, char** argv) {
+@@ -1237,4 +1254,5 @@ int cmd_bench(int argc, char** argv) {
                      grid.step(compiled, cpu, gens);
                      local_chk ^= grid.lanes[32 * 8];
 +                    desktop::advance("batches", 1, batches_total);
                  }
                  checksums[static_cast<size_t>(t)] = local_chk;
-@@ -1256,5 +1272,16 @@ int cmd_bench(int argc, char** argv) {
+@@ -1256,5 +1274,16 @@ int cmd_bench(int argc, char** argv) {
          SparseTileGrid sgrid(&compiled);
          sgrid.load_pattern(rpent, 0, 0);
 -        sgrid.step(sparse_gens);
@@ -167,7 +179,7 @@ index 10bb8ec..a282051 100644
 
          int64_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
 diff --git a/src/engines/react_engine.cpp b/src/engines/react_engine.cpp
-index 0231072..7e0fc73 100644
+index 0231072..8cd6632 100644
 --- a/src/engines/react_engine.cpp
 +++ b/src/engines/react_engine.cpp
 @@ -1,2 +1,4 @@
@@ -178,7 +190,7 @@ index 0231072..7e0fc73 100644
 @@ -2616,4 +2618,5 @@ public:
          }
          shared.records.push_back(std::move(rec));
-+        desktop::found();
++        desktop::found(shared.records.back());
          size_t cur_n = shared.records.size();
          shared.emitted_count.store(cur_n, std::memory_order_relaxed);
 @@ -2977,4 +2980,5 @@ public:
@@ -220,7 +232,7 @@ index 0231072..7e0fc73 100644
 @@ -3941,4 +3950,5 @@ ReactResult run_catalyst_engine(const ReactConfig& cfg,
          rec.verified = true;
          records.push_back(std::move(rec));
-+        desktop::found();
++        desktop::found(records.back());
          if (cfg.max_outcomes > 0 && records.size() >= cfg.max_outcomes) {
              stop.store(true, std::memory_order_relaxed);
 @@ -3950,4 +3960,5 @@ ReactResult run_catalyst_engine(const ReactConfig& cfg,
@@ -242,7 +254,7 @@ index 0231072..7e0fc73 100644
      res.prunes_changed = prunes_box.load();
      res.elapsed_sec = std::chrono::duration<double>(t_end - t_start).count();
 diff --git a/src/engines/ship_engine.cpp b/src/engines/ship_engine.cpp
-index a374bd2..dfad6e1 100644
+index 1d7f506..135aa91 100644
 --- a/src/engines/ship_engine.cpp
 +++ b/src/engines/ship_engine.cpp
 @@ -1,2 +1,4 @@
@@ -250,25 +262,25 @@ index a374bd2..dfad6e1 100644
 +#include "golx/progress.hpp"
  #include "golx/engines/ship_engine.hpp"
 
-@@ -1936,4 +1938,5 @@ bool try_close_and_verify_ship(SearchSharedContext& ctx,
+@@ -1959,4 +1961,5 @@ bool try_close_and_verify_ship(SearchSharedContext& ctx,
          rec.verified = true;
          ctx.records.push_back(std::move(rec));
-+        desktop::found();
++        desktop::found(ctx.records.back());
          if (ctx.max_solutions > 0 && ctx.records.size() >= ctx.max_solutions) {
              ctx.stop_flag.store(true, std::memory_order_relaxed);
-@@ -2130,4 +2133,5 @@ bool expand_partial_node(SearchSharedContext& ctx,
+@@ -2359,4 +2362,5 @@ bool expand_partial_node(SearchSharedContext& ctx,
 
      const uint64_t seq = ctx.nodes_explored.fetch_add(1, std::memory_order_relaxed);
 +    desktop::visit(1);
 
      ws.children.clear();
-@@ -2705,4 +2709,5 @@ ShipResult run_ship_search(const ShipConfig& cfg,
+@@ -2971,4 +2975,5 @@ ShipResult run_ship_search(const ShipConfig& cfg,
      ctx.native_conflict_budget = std::max<uint64_t>(1, cfg.native_conflict_budget);
      ctx.start_time = std::chrono::steady_clock::now();
 +    desktop::report("search", true);
      ctx.max_time_sec = cfg.max_time_sec;
      ctx.zkeys.init(cfg.seed, ctx.lat.history_rows, ctx.lat.period);
-@@ -2745,4 +2750,5 @@ ShipResult run_ship_search(const ShipConfig& cfg,
+@@ -3011,4 +3016,5 @@ ShipResult run_ship_search(const ShipConfig& cfg,
      res.velocity = reported_vel;
      res.nodes_explored = ctx.nodes_explored.load(std::memory_order_relaxed);
 +    desktop::report("search", true);

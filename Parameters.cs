@@ -34,6 +34,7 @@ public partial class Studio
     {
         foreach (string key in inputs.Keys) history.Remove((mode, key));
         alternate[mode] = false;
+        fixedSeed[mode] = false;
         MakeForm();
         if (mode == 6) Execute(sender, e);
     }
@@ -353,12 +354,16 @@ public partial class Studio
         AddParameter("threads", "线程数", slider, () => ((int)slider.Value).ToString(), extra: value);
     }
 
+    readonly bool[] fixedSeed = new bool[Names.Length];
+    TextBox? seedBox;
+    static string NewSeed() => Random.Shared.NextInt64(1, long.MaxValue).ToString();
+
     void Seed()
     {
         var row = new DockPanel();
-        var seed = new TextBox { Text = Initial("seed", mode == 0 ? "golx_seed" : "1"), Height = 36 };
+        var seed = seedBox = new TextBox { Text = Initial("seed", NewSeed()), Height = 36 };
         AutomationProperties.SetName(seed, "随机种子");
-        var shuffle = ActionButton("", "\uE8B1", () => seed.Text = Guid.NewGuid().ToString("N")[..12]);
+        var shuffle = ActionButton("", "\uE8B1", () => seed.Text = NewSeed());
         shuffle.ToolTip = "生成新种子";
         AutomationProperties.SetName(shuffle, "生成新种子");
         shuffle.Foreground = Blue;
@@ -367,7 +372,19 @@ public partial class Studio
         shuffle.Padding = new Thickness(10, 0, 10, 0);
         Dock(row, shuffle, System.Windows.Controls.Dock.Right);
         row.Children.Add(seed);
-        AddParameter("seed", "随机种子", row, () => seed.Text);
+        var auto = new CheckBox { Content = "每次运行自动生成", IsChecked = !fixedSeed[mode], Margin = new Thickness(0, 7, 0, 0) };
+        void UpdateSeed()
+        {
+            fixedSeed[mode] = auto.IsChecked != true;
+            seed.IsReadOnly = fixedSeed[mode] == false;
+            shuffle.IsEnabled = fixedSeed[mode];
+        }
+        auto.Click += (_, _) => UpdateSeed();
+        UpdateSeed();
+        var panel = new StackPanel();
+        panel.Children.Add(row);
+        panel.Children.Add(auto);
+        AddParameter("seed", "随机种子", panel, () => seed.Text);
     }
 
     void FilePicker(string key, string caption)

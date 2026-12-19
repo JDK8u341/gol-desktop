@@ -33,7 +33,7 @@ public partial class Studio : Window
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(120) };
     readonly Stopwatch timer = new();
     readonly Dictionary<int, Report> reports = new();
-    record Report(string Rule, string Text, string? Json, string Lut, double Seconds, string Source, bool Sample = false);
+    record Report(string Rule, string Text, string? Json, string Lut, double Seconds, string Source, bool Sample = false, bool Interrupted = false);
     int mode = -1;
     Process? active;
     bool stopped;
@@ -215,6 +215,8 @@ public partial class Studio : Window
     async void Execute(object sender, RoutedEventArgs e)
     {
         if (active != null) { Stop(); return; }
+        if (!fixedSeed[mode] && seedBox != null && inputs.TryGetValue("seed", out var field) && field.Enabled)
+            seedBox.Text = NewSeed();
         var values = CurrentOptions();
         bool lines = mode is 1 or 2 && values.GetValueOrDefault("json", "").EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase);
         string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + (lines ? ".jsonl" : ".json"));
@@ -244,7 +246,16 @@ public partial class Studio : Window
             clock.Stop();
             timer.Stop();
             RefreshMeter();
-            if (stopped || process.ExitCode != 0)
+            bool interrupted = stopped && mode is 1 or 2;
+            if (interrupted)
+            {
+                done = captured.Count;
+                RefreshMeter();
+                var records = string.Join("\n", captured);
+                output = $"已停止 solutions={done} nodes={nodes} elapsed={timer.Elapsed.TotalSeconds:F2}s\n" + records;
+                File.WriteAllText(file, lines ? records : EngineOptions.FromLines(records));
+            }
+            else if (stopped || process.ExitCode != 0)
             {
                 SetState(stopped ? "已停止" : "运行失败", stopped ? $"已运行 {timer.Elapsed.TotalSeconds:F2} 秒" : output, Red);
                 if (!stopped)
@@ -268,7 +279,7 @@ public partial class Studio : Window
             }
             Meter.Visibility = mode == 6 ? Visibility.Collapsed : Visibility.Visible;
             string canonical = Field(output, "rule");
-            var data = new Report(canonical.Length > 0 ? canonical : inputs["rule"].Text.Trim(), output, json, lut, timer.Elapsed.TotalSeconds, source);
+            var data = new Report(canonical.Length > 0 ? canonical : inputs["rule"].Text.Trim(), output, json, lut, timer.Elapsed.TotalSeconds, source, Interrupted: interrupted);
             Display(data);
             reports[mode] = data;
             try
@@ -283,6 +294,7 @@ public partial class Studio : Window
         {
             clock.Stop();
             timer.Stop();
+            captured.Clear();
             active = null;
             Idle();
             foreach (var path in new[] { file, copy })
