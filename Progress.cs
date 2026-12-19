@@ -15,7 +15,7 @@ public partial class Studio
     readonly TextBlock liveRate = Label("", 14, Muted, true);
     readonly HistoryGraph graph = new() { Height = 180, Margin = new Thickness(0, 5, 0, 0) };
 
-    int Number(string key) => inputs.TryGetValue(key, out var box) && box.Enabled && int.TryParse(box.Text, out int n) ? n : 0;
+    decimal Number(string key) => inputs.TryGetValue(key, out var box) && box.Enabled && EngineOptions.TryNumber(key, box.Text, out var n) ? n : 0;
     void StartProgress()
     {
         phase = mode switch { 0 => "soups", 1 or 2 => "search", 3 => "verify", 5 => "batches", _ => "rule" };
@@ -78,12 +78,12 @@ public partial class Studio
     void RefreshMeter()
     {
         double t = timer.Elapsed.TotalSeconds;
-        long total = phase switch
+        decimal total = phase switch
         {
             "soups" => Number("soups"),
             "search" => Number(mode == 1 ? "max-solutions" : "max-outcomes"),
             "verify" => Number("period") > 0 ? Number("period") : Number("max-gen"),
-            "batches" => (Number("soups") + 7L) / 8,
+            "batches" => decimal.Ceiling(Number("soups") / 8),
             "sparse" => Math.Max(512, Number("gens")),
             _ => 3
         };
@@ -97,7 +97,7 @@ public partial class Studio
             _ => ("步", "规则编译与分析")
         };
         double rate = (phase == "search" ? nodes : done) / Math.Max(.001, t - points[0].Time);
-        double pct = Math.Clamp(100d * done / Math.Max(1, total), 0, 100);
+        double pct = Math.Clamp(100d * done / (double)Math.Max(1, total), 0, 100);
         string fraction = $"{done:N0} / {total:N0} " + (phase == "search" ? "项" : unit);
         Busy.Value = pct;
         Unit.Text = caption;
@@ -107,18 +107,28 @@ public partial class Studio
         liveP.Text = Percent.Text;
         live.Value = pct;
         liveDetail.Text = fraction;
+        Busy.Visibility = live.Visibility = Visibility.Visible;
         if (phase == "search")
         {
             double elapsed = searchStart < 0 ? 0 : Math.Max(0, t - searchStart);
-            int limit = Number("max-time");
-            liveTitle.Text = "搜索限时用量";
-            live.Value = Math.Min(100, 100 * elapsed / Math.Max(1, limit));
-            liveP.Text = $"{elapsed:N1} / {limit} 秒";
+            double limit = (double)Number("max-time");
+            if (total == 0)
+            {
+                fraction = $"{done:N0} 项";
+                Busy.Visibility = Visibility.Collapsed;
+                Unit.Text = "已找到的结果";
+                Percent.Text = "无上限";
+                Count.Text = fraction;
+            }
+            liveTitle.Text = limit == 0 ? "搜索用时" : "搜索限时用量";
+            if (limit == 0) live.Visibility = Visibility.Collapsed;
+            else live.Value = Math.Min(100, 100 * elapsed / limit);
+            liveP.Text = limit == 0 ? $"{elapsed:N1} 秒 · 不限时" : $"{elapsed:N2} / {limit} 秒";
             liveDetail.Text = $"已探索 {nodes:N0} 个节点     ·     已找到 {fraction}";
         }
         else if (phase == "soups" && rate > 0 && done < total)
-            liveDetail.Text += $"     ·     预计剩余 {(total - done) / rate:N1} 秒";
-        Status.Text = $"{inputs["rule"].Text}    ·    已用时 {t:N1} 秒";
+            liveDetail.Text += $"     ·     预计剩余 {(double)(total - done) / rate:N1} 秒";
+        Status.Text = $"{(On("header-rule") ? "沿用文件规则" : inputs["rule"].Text)}    ·    已用时 {t:N1} 秒";
         liveRate.Text = $"累计{unit}数    ·    平均 {rate:N0} {unit} / 秒";
         graph.History = points;
         graph.Duration = t;

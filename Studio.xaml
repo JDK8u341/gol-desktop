@@ -3,6 +3,60 @@
     WindowStartupLocation="CenterScreen" Background="#F3F6FA" Foreground="#17233B"
     FontFamily="Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
+    <Style TargetType="Expander">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Expander">
+            <StackPanel>
+              <ToggleButton Cursor="Hand" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                            Content="{TemplateBinding Header}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border Name="Bg" CornerRadius="7" Background="#F0F4FB" Padding="10,10">
+                      <DockPanel>
+                        <Path DockPanel.Dock="Right" Name="Arrow" VerticalAlignment="Center" Stroke="#4563B8" StrokeThickness="1.6"
+                              StrokeLineJoin="Round" Data="M0,0 L4,4 L8,0"/>
+                        <ContentPresenter/>
+                      </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Data" Value="M0,4 L4,0 L8,4"/></Trigger>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#E4ECFC"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter Name="Settings" Visibility="Collapsed"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Settings" Property="Visibility" Value="Visible"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <DockPanel Background="Transparent" Margin="0,7,0,7">
+              <Border DockPanel.Dock="Right" Name="Track" CornerRadius="11" Background="#A8B5CC" Padding="3" Width="34" Height="20">
+                <Ellipse Name="Knob" Width="14" Fill="White" HorizontalAlignment="Left"/>
+              </Border>
+              <ContentPresenter VerticalAlignment="Center"/>
+            </DockPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="Track" Property="Background" Value="#385BDB"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#365AD7"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="Slider">
       <Setter Property="Template">
         <Setter.Value>

@@ -168,7 +168,7 @@ public partial class Studio : Window
         Results.Children.Add(Card(panel));
     }
 
-    ProcessStartInfo Command(string file)
+    ProcessStartInfo Command(Dictionary<string, string> values, string file, string? copy)
     {
         var info = new ProcessStartInfo(Local("golx.exe"))
         {
@@ -176,44 +176,52 @@ public partial class Studio : Window
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            RedirectStandardInput = true
+            RedirectStandardInput = true,
+            StandardInputEncoding = new UTF8Encoding(false)
         };
         info.Environment["GOL_DESKTOP_PROGRESS"] = "1";
-        var args = info.ArgumentList;
-        args.Add(Modes[mode]);
-        foreach (var (key, box) in inputs)
+        foreach (var (key, value) in values)
         {
-            if (!box.Enabled) continue;
-            string value = box.Text.Trim();
-            if (value == "") throw new Exception("请填写或选择" + box.Caption + "。");
-            if (key is "rle" or "input" or "catalysts")
+            if (key is "json" or "out" or "partials") continue;
+            bool empty = string.IsNullOrWhiteSpace(value);
+            if (empty || (numericFields.Contains(key) && !EngineOptions.TryNumber(key, value, out _)))
             {
-                if (!File.Exists(value)) throw new Exception("找不到文件 " + value);
-                if (key == "catalysts") { args.Add("--mode"); args.Add("catalyst"); }
+                var input = inputs[key];
+                if (advanced != null && advancedDefaults.ContainsKey(key)) advanced.IsExpanded = true;
+                Dispatcher.InvokeAsync(() => input.Row.BringIntoView());
+                throw new ArgumentException(empty ? "请填写或选择" + input.Caption + "。" : input.Caption + " 数值无效");
             }
-            else if (key is not ("rule" or "seed" or "velocity" or "sym"))
-            {
-                if (!int.TryParse(value, out int n) || (key is not ("dx" or "dy") && n < 1))
-                    throw new Exception(box.Caption + " 数值无效");
-                if (key == "threads" && n > Environment.ProcessorCount)
-                    throw new Exception("线程数上限为 " + Environment.ProcessorCount);
-            }
-            args.Add("--" + key);
-            args.Add(value);
         }
-        if (mode == 1 && (Number("width") > Number("max-width") || Number("max-width") > 61))
-            throw new Exception("起始宽度不能超过最大宽度，最大宽度为 61。");
-        if (mode is 0 or 1 or 2 or 4 or 6) { args.Add("--json"); args.Add(file); }
+        if (mode == 1 && Number("width") > Number("max-width"))
+            throw new ArgumentException("起始宽度不能超过最大宽度。");
+        string? json = mode is 0 or 1 or 2 or 4 or 6 ? file : null;
+        foreach (string arg in EngineOptions.Arguments(Modes[mode], values, json, copy)) info.ArgumentList.Add(arg);
         return info;
+    }
+
+    void SaveOutput(string key, string? source, Dictionary<string, string> options)
+    {
+        if (source == null || !options.TryGetValue(key, out var path) || path.Length == 0) return;
+        if (Directory.Exists(path)) throw new IOException("输出路径是文件夹，请选择文件。");
+        bool exists = File.Exists(path);
+        if (exists && MessageBox.Show(this, "是否覆盖已有文件？\n" + path, "保存结果", MessageBoxButton.YesNo,
+            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        File.Copy(source, path, exists);
+        clearOutput[key]();
+        Status.Text += "    ·    已保存 " + Path.GetFileName(path);
+        Status.ToolTip = Status.Text;
     }
 
     async void Execute(object sender, RoutedEventArgs e)
     {
         if (active != null) { Stop(); return; }
-        string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        var values = CurrentOptions();
+        bool lines = mode is 1 or 2 && values.GetValueOrDefault("json", "").EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase);
+        string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + (lines ? ".jsonl" : ".json"));
+        string? copy = string.IsNullOrEmpty(values.GetValueOrDefault("out")) ? null : file + ".copy.json";
         try
         {
-            var command = Command(file);
+            var command = Command(values, file, copy);
             Ready();
             using var process = Process.Start(command)!;
             active = process;
@@ -222,9 +230,15 @@ public partial class Studio : Window
             Run.Background = Red;
             Fields.IsEnabled = Nav.IsEnabled = Defaults.IsEnabled = false;
             StartProgress();
-            process.StandardInput.Close();
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = ReadEvents(process.StandardError);
+            try
+            {
+                if (values.TryGetValue("paste", out string? content))
+                    await process.StandardInput.WriteAsync(content);
+                process.StandardInput.Close();
+            }
+            catch (IOException) when (process.HasExited || stopped) { }
             await process.WaitForExitAsync();
             string output = ((await stdout) + "\n" + (await stderr)).Trim();
             clock.Stop();
@@ -241,8 +255,10 @@ public partial class Studio : Window
                 return;
             }
             string? json = File.Exists(file) ? await File.ReadAllTextAsync(file) : null;
-            string source = mode == 3 && new FileInfo(inputs["rle"].Text.Trim()).Length < 2000000
-                ? await File.ReadAllTextAsync(inputs["rle"].Text.Trim()) : "";
+            if (lines && json != null) json = EngineOptions.FromLines(json);
+            string source = values.GetValueOrDefault("paste", "");
+            if (mode == 3 && values.TryGetValue("rle", out var rle) && new FileInfo(rle).Length < 2000000)
+                source = await File.ReadAllTextAsync(rle);
             if (mode == 3 && Number("period") == 0 && done > 0)
             {
                 Unit.Text = "已检测到周期";
@@ -255,6 +271,12 @@ public partial class Studio : Window
             var data = new Report(canonical.Length > 0 ? canonical : inputs["rule"].Text.Trim(), output, json, lut, timer.Elapsed.TotalSeconds, source);
             Display(data);
             reports[mode] = data;
+            try
+            {
+                SaveOutput("json", file, values);
+                SaveOutput("out", copy, values);
+            }
+            catch (Exception ex) { SetState("已完成，保存失败", ex.Message, Red); }
         }
         catch (Exception ex) { SetState("无法运行", ex.Message, Red); }
         finally
@@ -263,7 +285,8 @@ public partial class Studio : Window
             timer.Stop();
             active = null;
             Idle();
-            try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            foreach (var path in new[] { file, copy })
+                if (path != null) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -304,9 +327,9 @@ public partial class Studio : Window
     void Export(object sender, RoutedEventArgs e)
     {
         if (report == null) return;
-        var dlg = new SaveFileDialog { FileName = Modes[mode], Filter = report.Json == null ? "Text|*.txt" : report.Sample ? "JSON|*.json" : "JSON|*.json|Text|*.txt" };
+        var dlg = new SaveFileDialog { FileName = Modes[mode], Filter = report.Json == null ? "Text|*.txt" : report.Sample ? "JSON|*.json" : mode is 1 or 2 ? "JSON|*.json|JSON Lines|*.jsonl|Text|*.txt" : "JSON|*.json|Text|*.txt" };
         if (dlg.ShowDialog(this) != true) return;
-        try { File.WriteAllText(dlg.FileName, dlg.FilterIndex == 1 ? report.Json ?? report.Text : report.Text); }
+        try { File.WriteAllText(dlg.FileName, dlg.FilterIndex == 1 ? report.Json ?? report.Text : dlg.FilterIndex == 2 && mode is 1 or 2 ? EngineOptions.ToLines(report.Json!) : report.Text); }
         catch (Exception ex) { MessageBox.Show(this, ex.Message); }
     }
 }

@@ -40,6 +40,9 @@ public partial class Studio
 
     void MakeForm()
     {
+        numericFields.Clear();
+        advancedDefaults.Clear();
+        advancedHost = null;
         inputs.Clear();
         Fields.Children.Clear();
         FormScroll.ScrollToTop();
@@ -49,9 +52,7 @@ public partial class Studio
         {
             case 0:
                 Numeric("soups", "样本数", 1024);
-                Seed();
                 Choices("sym", "对称性", SoupSymmetries, "C1");
-                Numeric("max-gen", "最大代数", 25000);
                 Threads();
                 break;
             case 1:
@@ -112,6 +113,7 @@ public partial class Studio
                 Threads();
                 break;
         }
+        BuildAdvanced();
         UpdateVisibility();
     }
 
@@ -134,20 +136,36 @@ public partial class Studio
         {
             bool visible = key switch
             {
-                "period" or "dx" or "dy" or "catalysts" => alternate[mode],
+                "period" or "dx" or "dy" or "catalysts" or "max-restore-gen" => alternate[mode],
+                "classic" or "max-changed" or "complete" or "skip-stable" or "skip-fizzle" or "min-period" => !alternate[mode],
+                "drop-incomplete" => !alternate[mode] && On("complete", true),
+                "seed" when mode == 2 => !alternate[mode],
+                "sym" when mode == 0 => On("use-hashsoup", true),
+                "input" or "rle" => !On("stdin", false),
+                "paste" => On("stdin", false),
+                "rule" when mode == 3 => !On("header-rule", false),
                 "max-gen" when mode == 3 => !alternate[mode],
                 _ => true
             };
             input.Row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         }
+        UpdateHeader();
     }
 
-    string Initial(string key, string fallback) => history.GetValueOrDefault((mode, key), fallback);
+    bool On(string key, bool fallback = false) => inputs.TryGetValue(key, out var input) ? input.Text == "1" : fallback;
+    readonly HashSet<string> numericFields = new();
+    readonly Dictionary<string, string> advancedDefaults = new();
+
+    string Initial(string key, string fallback)
+    {
+        if (advancedHost != null) advancedDefaults[key] = fallback;
+        return history.GetValueOrDefault((mode, key), fallback);
+    }
 
     UniformGrid Pair()
     {
         var pair = new UniformGrid { Rows = 1, Columns = 2, Margin = new Thickness(-3, 0, -3, 0) };
-        Fields.Children.Add(pair);
+        (advancedHost ?? Fields).Children.Add(pair);
         return pair;
     }
 
@@ -159,13 +177,14 @@ public partial class Studio
         title.Children.Add(Label(caption));
         group.Children.Add(title);
         group.Children.Add(editor);
-        (parent ?? Fields).Children.Add(group);
+        (parent ?? advancedHost ?? Fields).Children.Add(group);
         inputs.Add(key, new(caption, group, read));
+        group.ToolTip = ParameterTip(key);
         AutomationProperties.SetName(editor, caption);
         AutomationProperties.SetAutomationId(editor, key);
         editor.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter && active == null && editor is not ComboBox { IsDropDownOpen: true })
+            if (key != "paste" && e.Key == Key.Enter && active == null && editor is not ComboBox { IsDropDownOpen: true })
             {
                 e.Handled = true;
                 Execute(Run, e);
@@ -229,8 +248,8 @@ public partial class Studio
 
     void Numeric(string key, string caption, int fallback, Panel? parent = null)
     {
-        int min = key is "dx" or "dy" ? int.MinValue : 1;
-        int max = key is "width" or "max-width" ? 61 : int.MaxValue;
+        numericFields.Add(key);
+        var (min, max) = EngineOptions.Bounds(key);
         var box = new TextBox
         {
             Text = Initial(key, fallback.ToString()),
@@ -244,8 +263,8 @@ public partial class Studio
         var panel = new DockPanel();
         void Bump(int delta)
         {
-            int current = int.TryParse(box.Text, out var n) ? n : fallback;
-            box.Text = Math.Clamp((long)current + delta, min, max).ToString();
+            decimal current = EngineOptions.TryNumber(key, box.Text, out var n) ? n : fallback;
+            box.Text = Math.Clamp(current + delta, min, max).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
         foreach (int step in new[] { -1, 1 })
         {
@@ -270,13 +289,28 @@ public partial class Studio
         var frame = new Border { Background = ColorOf("#FBFCFE"), CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), Child = panel };
         void Validate()
         {
-            bool valid = int.TryParse(box.Text, out int n) && n >= min && n <= max;
+            bool valid = EngineOptions.TryNumber(key, box.Text, out _);
             frame.BorderBrush = !valid ? Red : box.IsKeyboardFocused ? Blue : ColorOf("#D8DFEC");
-            frame.ToolTip = valid ? null : max == 61 ? "请输入 1 至 61 之间的整数" : min == 1 ? "请输入正整数" : "请输入整数";
+            frame.ToolTip = valid ? null : max == 61 ? "请输入 1 至 61 之间的整数" : min == 1 ? "请输入正整数" : min == 0 ? "请输入非负数" : "请输入整数";
         }
         box.TextChanged += (_, _) => Validate();
         box.IsKeyboardFocusedChanged += (_, _) => Validate();
         Validate();
+        if (key is "max-time" or "max-outcomes" or "max-solutions")
+        {
+            box.TextChanged += (_, _) => box.Foreground = box.Text == "0" ? Blue : Ink;
+            var unlimited = new Button
+            {
+                Content = "∞",
+                Padding = new Thickness(3, 0, 3, 0),
+                Foreground = Blue,
+                Background = Brushes.Transparent,
+                ToolTip = "设为 0，不限" + (key == "max-time" ? "时间" : "数量")
+            };
+            unlimited.Click += (_, _) => box.Text = "0";
+            AddParameter(key, caption, frame, () => box.Text, parent, unlimited);
+            return;
+        }
         if (key != "soups") { AddParameter(key, caption, frame, () => box.Text, parent); return; }
         var body = new StackPanel();
         body.Children.Add(frame);
@@ -322,7 +356,7 @@ public partial class Studio
     void Seed()
     {
         var row = new DockPanel();
-        var seed = new TextBox { Text = Initial("seed", "golx_seed"), Height = 36 };
+        var seed = new TextBox { Text = Initial("seed", mode == 0 ? "golx_seed" : "1"), Height = 36 };
         AutomationProperties.SetName(seed, "随机种子");
         var shuffle = ActionButton("", "\uE8B1", () => seed.Text = Guid.NewGuid().ToString("N")[..12]);
         shuffle.ToolTip = "生成新种子";
