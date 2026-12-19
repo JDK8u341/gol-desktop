@@ -13,7 +13,11 @@
 - **性能测试** 展示批处理和稀疏网格的吞吐量、初始化耗时。
 - **工具信息** 每次打开都调用该设备上的 golx rule-info。修改规则后按回车或点击重新检测。CPU 型号来自 Windows，规则内核和 7 项可用指令扩展来自 golx 的运行时检测。界面依据随包引擎的分派条件分别推算通用计算、随机统计阶段 A 和 Tile24 的路径。它显示默认条件下的选择，未对每一次指令执行做跟踪。
 
-切换页面会在内存中保留最近一次成功结果。退出前请导出所需数据。原始数据窗口提供日志和引擎生成的 JSON（如有）。
+规则与飞船速度可从下拉列表选取，也能直接输入自定义值。飞船对称性会按速度方向禁用不兼容的选项。样本数支持快捷选择，数值可用加减按钮、上下键或直接输入调整。线程滑块上限由运行设备的可用逻辑处理器数决定。
+
+文件可以点击选择或拖入。反应搜索切到催化模式后才需提供催化剂库。图案验证默认自动检测，切换到指定周期后可设置水平和垂直位移，隐藏参数不参与运行。
+
+切换页面会在内存中保留参数和最近一次成功结果。退出前请导出所需数据。原始数据窗口提供日志和引擎生成的 JSON（如有）。
 
 ## 进度与预览
 
@@ -31,6 +35,6 @@
 dotnet run --project tests -c Release
 ~~~
 
-构建脚本检出 [gol-search 5a036dd](https://github.com/JDK8u341/gol-search/tree/5a036dde3bb1bae8dd73f77b81a2aef115d157d4)，在构建目录应用 progress.patch，再通过上游脚本编译。输出目录为 bin/v0.2.0，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。修改补丁后请在全新构建目录重新编译。
+构建脚本检出 [gol-search 5a036dd](https://github.com/JDK8u341/gol-search/tree/5a036dde3bb1bae8dd73f77b81a2aef115d157d4)，在构建目录应用 progress.patch，再通过上游脚本编译。输出目录为 bin/v0.3.0，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。修改补丁后请在全新构建目录重新编译。
 
 补丁仅在设置 GOL_DESKTOP_PROGRESS 时通过标准错误流输出 @golx 计数和 @lut 规则表。正常命令行输出和结果文件格式保持不变。引擎采用 Apache-2.0 许可，见 golx-LICENSE.txt。

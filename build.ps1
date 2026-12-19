@@ -31,8 +31,7 @@ try {
 } finally {
     $env:GOL_DESKTOP_PROGRESS = $previous
 }
-$out = 'bin/v0.2.0'
+$out = 'bin/v0.3.0'
 dotnet publish GolDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
 if ($LASTEXITCODE) { throw 'Publish failed' }
-Copy-Item glider.rle $out/
 Compress-Archive -Path $out/GolDesktop.exe,$out/golx.exe,$out/example.json,$out/golx-LICENSE.txt,$out/glider.rle -DestinationPath bin/GolDesktop-win-x64.zip -Force

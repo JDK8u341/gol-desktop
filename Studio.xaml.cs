@@ -15,17 +15,10 @@ public partial class Studio : Window
     static readonly string[] Names = ["随机统计", "飞船搜索", "反应搜索", "图案验证", "规则分析", "性能测试", "工具信息"];
     static readonly string[] Modes = ["soup", "ship", "react", "verify", "rule-info", "bench", "rule-info"];
     static readonly string[] Icons = ["\uE9D9", "\uE724", "\uE8D4", "\uE73E", "\uE943", "\uE9F9", "\uE946"];
-    static readonly string[] Forms = [
-        "soups 样本数 1024|seed 随机种子 golx_seed|sym 对称性 C1|max-gen 最大代数 25000",
-        "velocity 速度 c/3|sym 对称性 even|width 起始宽度 6|max-width 最大宽度 8|max-time 限时（秒） 30|max-solutions 解的数量 1",
-        "input 输入文件|catalysts 催化剂库（选填）|max-gen 最大代数 64|max-time 限时（秒） 30|max-outcomes 结果上限 64",
-        "rle RLE文件|period 周期（0为自动） 0|dx 水平位移 0|dy 垂直位移 0|max-gen 最大代数 1024",
-        "", "soups 样本数 8192|gens 代数 256", ""
-    ];
     static readonly string[] Help = [
         "运行随机初态，按出现次数统计稳定对象。",
         "设置速度和宽度范围，搜索能周期性平移的图案。",
-        "选择 CFG 或 RLE 文件。添加催化剂库可启用催化搜索。",
+        "选择 CFG 或 RLE 文件。选择催化搜索时需提供催化剂库。",
         "打开 RLE 文件，自动检测周期和位移，或指定参数进行验证。",
         "分析规则的邻域条件、对称性和编译内核。",
         "测量批处理和稀疏网格演化速度。",
@@ -35,7 +28,6 @@ public partial class Studio : Window
         Line = ColorOf("#E6EBF3"), Teal = ColorOf("#078572"), Tint = ColorOf("#EEF3FF"), Red = ColorOf("#BF373E");
     static Brush ColorOf(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
     static string Local(string name) => Path.Combine(AppContext.BaseDirectory, name);
-    readonly Dictionary<string, TextBox> inputs = new();
     readonly Dictionary<(int, string), string> history = new();
     readonly DispatcherTimer animation = new() { Interval = TimeSpan.FromMilliseconds(280) };
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(120) };
@@ -149,78 +141,6 @@ public partial class Studio : Window
         }
     }
 
-    void Reset(object sender, RoutedEventArgs e)
-    {
-        foreach (string key in inputs.Keys) history.Remove((mode, key));
-        MakeForm();
-        if (mode == 6) Execute(sender, e);
-    }
-    void MakeForm()
-    {
-        inputs.Clear();
-        Fields.Children.Clear();
-        FormScroll.ScrollToTop();
-        AddField("rule 演化规则 B3/S23");
-        foreach (var spec in Forms[mode].Split('|', StringSplitOptions.RemoveEmptyEntries)) AddField(spec);
-        if (mode is 0 or 1 or 2 or 5) AddField("threads 线程数 " + Math.Min(4, Environment.ProcessorCount));
-        if (mode is 4 or 6)
-        {
-            var tip = Label("支持 B/S、INT 和 MAP 规则。");
-            tip.Margin = new Thickness(0, 12, 0, 14);
-            Fields.Children.Add(tip);
-            foreach (string r in new[] { "B3/S23", "B36/S23", "B3/S2-i34q" })
-            {
-                var b = new Button
-                {
-                    Content = r,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Margin = new Thickness(0, 6, 0, 0),
-                    Background = Tint,
-                    Foreground = Blue
-                };
-                b.Click += (_, _) => { inputs["rule"].Text = r; Execute(b, new RoutedEventArgs()); };
-                Fields.Children.Add(b);
-            }
-        }
-        if (mode is 2 or 3 && File.Exists(Local("glider.rle")))
-        {
-            var sample = ActionButton("载入滑翔机示例", "\uE8E5", () => inputs[mode == 2 ? "input" : "rle"].Text = Local("glider.rle"));
-            sample.Background = Brushes.Transparent;
-            sample.Foreground = Blue;
-            sample.Margin = new Thickness(0, 8, 0, 0);
-            Fields.Children.Add(sample);
-        }
-    }
-    void AddField(string spec)
-    {
-        var parts = spec.Split(' ');
-        string key = parts[0];
-        var title = Label(parts[1], 13, Muted);
-        title.Margin = new Thickness(0, 14, 0, 6);
-        Fields.Children.Add(title);
-        var row = new DockPanel();
-        var box = new TextBox { Text = history.GetValueOrDefault((mode, key), parts.Length > 2 ? parts[2] : ""), Height = 38 };
-        System.Windows.Automation.AutomationProperties.SetName(box, parts[1]);
-        inputs[key] = box;
-        box.KeyDown += (_, e) =>
-        {
-            if (e.Key == System.Windows.Input.Key.Enter && active == null) { e.Handled = true; Execute(Run, e); }
-        };
-        if (key is "input" or "rle" or "catalysts")
-        {
-            var browse = ActionButton("", "\uE8E5", () =>
-            {
-                var dlg = new OpenFileDialog();
-                if (dlg.ShowDialog(this) == true) box.Text = dlg.FileName;
-            });
-            browse.ToolTip = "选择文件";
-            browse.Margin = new Thickness(5, 0, 0, 0);
-            Dock(row, browse, System.Windows.Controls.Dock.Right);
-        }
-        row.Children.Add(box);
-        Fields.Children.Add(row);
-    }
-
     void Idle()
     {
         Fields.IsEnabled = Nav.IsEnabled = Defaults.IsEnabled = Run.IsEnabled = true;
@@ -263,9 +183,9 @@ public partial class Studio : Window
         args.Add(Modes[mode]);
         foreach (var (key, box) in inputs)
         {
+            if (!box.Enabled) continue;
             string value = box.Text.Trim();
-            if (key == "catalysts" && value == "") continue;
-            if (value == "") throw new Exception("请填写参数或选择输入文件。");
+            if (value == "") throw new Exception("请填写或选择" + box.Caption + "。");
             if (key is "rle" or "input" or "catalysts")
             {
                 if (!File.Exists(value)) throw new Exception("找不到文件 " + value);
@@ -273,14 +193,16 @@ public partial class Studio : Window
             }
             else if (key is not ("rule" or "seed" or "velocity" or "sym"))
             {
-                if (!int.TryParse(value, out int n) || (key is not ("dx" or "dy") && n < (key == "period" ? 0 : 1)))
-                    throw new Exception("--" + key + " 数值无效");
+                if (!int.TryParse(value, out int n) || (key is not ("dx" or "dy") && n < 1))
+                    throw new Exception(box.Caption + " 数值无效");
                 if (key == "threads" && n > Environment.ProcessorCount)
                     throw new Exception("线程数上限为 " + Environment.ProcessorCount);
             }
             args.Add("--" + key);
             args.Add(value);
         }
+        if (mode == 1 && (Number("width") > Number("max-width") || Number("max-width") > 61))
+            throw new Exception("起始宽度不能超过最大宽度，最大宽度为 61。");
         if (mode is 0 or 1 or 2 or 4 or 6) { args.Add("--json"); args.Add(file); }
         return info;
     }

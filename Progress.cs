@@ -15,7 +15,7 @@ public partial class Studio
     readonly TextBlock liveRate = Label("", 14, Muted, true);
     readonly HistoryGraph graph = new() { Height = 180, Margin = new Thickness(0, 5, 0, 0) };
 
-    int Number(string key) => inputs.TryGetValue(key, out var box) && int.TryParse(box.Text, out int n) ? n : 0;
+    int Number(string key) => inputs.TryGetValue(key, out var box) && box.Enabled && int.TryParse(box.Text, out int n) ? n : 0;
     void StartProgress()
     {
         phase = mode switch { 0 => "soups", 1 or 2 => "search", 3 => "verify", 5 => "batches", _ => "rule" };

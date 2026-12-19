@@ -18,6 +18,10 @@ Check(Simulate("avx2 bmi2") == new Dispatch("AVX2", "AVX2", "AVX2"), "AVX2");
 Check(Simulate("avx2") == new Dispatch("Scalar", "AVX2", "AVX2"), "no BMI2");
 Check(Simulate("") == new Dispatch("Scalar", "Scalar", "未启用"), "scalar");
 Check(Simulate(full, false).Tile == "未启用" && Simulate(full, false, true).StageA.StartsWith("跳过"), "special cases");
+Check(Studio.AllowedSymmetries("c/3").SequenceEqual(["c1", "even", "odd", "gutter"]), "orthogonal choices");
+Check(Studio.AllowedSymmetries("c/4d").SequenceEqual(["c1", "diag"]), "diagonal choices");
+Check(Studio.AllowedSymmetries("(2,1)c/6").SequenceEqual(["c1"]), "oblique choices");
+Check(Studio.AllowedSymmetries("(-1, 1)c/4").Contains("diag"), "signed velocity");
 
 var glider = Patterns.ReadRle(File.ReadAllText("glider.rle"));
 var cells = glider;
