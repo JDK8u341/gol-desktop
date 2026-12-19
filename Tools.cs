@@ -92,7 +92,7 @@ public partial class Studio
             note.LineHeight = 22;
             note.Margin = new Thickness(0, 4, 0, 12);
             body.Children.Add(note);
-            Row(body, "版本", "Gol Desktop 0.4.3   /   golx 5391e1b · CPU");
+            Row(body, "版本", "Gol Desktop 0.4.4   /   golx 5391e1b · CPU");
         }
         else
         {
