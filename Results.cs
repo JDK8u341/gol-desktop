@@ -7,10 +7,11 @@ using System.Windows.Media;
 
 public partial class Studio
 {
-    record Entry(string Code, long Count = 0, string Source = "", int Period = 0, int Dx = 0, int Dy = 0, bool Verified = false)
+    record Entry(string Code, long Count = 0, string Source = "", int Period = 0, int Dx = 0, int Dy = 0, bool Verified = false, string GunShip = "", int Shots = 0, int ShipPeriod = 0, int Depth = 0)
     {
         public string Category => Code.StartsWith("xs") ? "静物" : Code.StartsWith("xp") ? "振荡器" : Code.StartsWith("xq") ? "飞船" : "其他";
-        public string Name => Code switch
+        public string Name => Depth > 0 ? "局部图案 · 未完成" :
+            Shots > 0 ? (GunShip == "xq4_153" ? "滑翔机枪" : "飞船枪") : Code switch
         {
             "xs4_33" => "方块",
             "xs6_696" => "蜂巢",
@@ -44,6 +45,12 @@ public partial class Studio
             data.Rule + "    ·    " + seconds, data.Sample ? Blue : Teal);
         using var doc = JsonDocument.Parse(data.Json ?? "{}");
         var root = doc.RootElement;
+        string backend = Field(data.Text, "backend") switch
+        {
+            "gpu" => "GPU · CUDA", "cpu" => "CPU", "gpu-baseline" => "GPU · 基准内核", _ => ""
+        };
+        if (mode == 0 && data.Lut.StartsWith('1') && backend != "") backend = "CPU · B0";
+        if (backend != "") Status.Text = backend + "    ·    " + Status.Text;
         switch (mode)
         {
             case 0:
@@ -51,12 +58,25 @@ public partial class Studio
                     .Select(p => new Entry(p.Name, p.Value.GetInt64())).OrderByDescending(x => x.Count).ToList();
                 long total = root.GetProperty("total_objects").GetInt64();
                 string samples = root.GetProperty("soups").GetInt64().ToString("N0");
-                Status.Text = $"{data.Rule}    ·    {root.GetProperty("sym")}    ·    {samples} 个样本    ·    种子 {root.GetProperty("seed")}";
+                Status.Text = (backend == "" ? "" : backend + "    ·    ") + $"{data.Rule}    ·    {root.GetProperty("sym")}    ·    {samples} 个样本    ·    种子 {root.GetProperty("seed")}";
                 Status.ToolTip = Status.Text;
                 Summary(("对象总数", $"{total:N0}", "\uECA5"), ("对象种类", $"{items.Count:N0}", "\uE80A"),
                     ("样本 / 秒", $"{root.GetProperty("soups_per_sec").GetDouble():N0}", "\uE9D9"),
                     ("引擎耗时", $"{root.GetProperty("elapsed_sec").GetDouble():N3} s", "\uE917"));
                 Browse(items, total);
+                break;
+            case 7:
+                var guns = root.EnumerateArray().Select(x => new Entry(x.GetProperty("apgcode").GetString() ?? "-",
+                    Source: x.GetProperty("rle").GetString() ?? "", Period: x.GetProperty("gun_period").GetInt32(),
+                    Dx: x.GetProperty("ship_dx").GetInt32(), Dy: x.GetProperty("ship_dy").GetInt32(),
+                    Verified: x.GetProperty("verified").GetBoolean(), GunShip: x.GetProperty("ship_apgcode").GetString() ?? "",
+                    Shots: x.GetProperty("ships_per_cycle").GetInt32(), ShipPeriod: x.GetProperty("ship_period").GetInt32())).ToList();
+                Summary(("飞船枪", guns.Count.ToString("N0"), "\uE7C1"),
+                    ("已测试候选", Pretty(Field(data.Text, data.Interrupted ? "nodes" : "tested")), "\uE8FD"),
+                    ("筛选通过", data.Interrupted ? "—" : Pretty(Field(data.Text, "screened")), "\uE73E"),
+                    ("候选 / 秒", data.Interrupted ? "—" : Field(data.Text, "rate"), "\uE9D9"));
+                if (guns.Count > 0) Browse(guns, 0);
+                else Body(Card(Label("尚未找到通过验证的飞船枪。可增加样本数，或切换到反应组合。", 14)));
                 break;
             case 1 or 2:
                 var records = root.EnumerateArray().Select(x => new Entry(x.GetProperty("apgcode").GetString() ?? "-",
@@ -64,8 +84,22 @@ public partial class Studio
                     Dx: x.GetProperty("dx").GetInt32(), Dy: x.GetProperty("dy").GetInt32(), Verified: x.GetProperty("verified").GetBoolean())).ToList();
                 Summary(("搜索结果", records.Count.ToString("N0"), "\uE8D4"), ("通过验证", records.Count(x => x.Verified).ToString("N0"), "\uE73E"),
                     ("搜索节点", Pretty(Field(data.Text, "nodes")), "\uE8FD"), ("引擎耗时", Field(data.Text, "elapsed"), "\uE917"));
+                int depth = Int(Field(data.Text, "best_partial_depth"));
+                var partial = Regex.Match(data.Text, @"best_partial_depth=\d+\s+(x\s*=[^!]*!)");
+                if (mode == 1 && depth > 0) Status.Text += $"    ·    最深局部 {depth:N0} 行";
                 if (records.Count > 0) Browse(records, 0);
+                else if (mode == 1 && partial.Success)
+                    Body(Preview(new Entry($"深度 {depth:N0} 行 · 未找到完整飞船", Source: partial.Groups[1].Value, Depth: depth)));
                 else Body(Card(Label(data.Interrupted ? "停止时尚未找到结果。" : "在本次搜索范围内没有找到结果，可尝试增大限时或调整参数。", 14)));
+                break;
+            case 3 when Field(data.Text, "gun_period") != "":
+                var gun = new Entry(Field(data.Text, "apgcode"), Source: data.Source, Verified: true,
+                    Period: Int(Field(data.Text, "gun_period")), GunShip: Field(data.Text, "ship_apgcode"),
+                    Shots: Int(Field(data.Text, "ships_per_cycle")), ShipPeriod: Int(Field(data.Text, "ship_period")),
+                    Dx: Int(Field(data.Text, "ship_dx")), Dy: Int(Field(data.Text, "ship_dy")));
+                Summary(("枪周期", $"P{gun.Period}", "\uE895"), ("每周期发射", $"{gun.Shots} 艘", "\uE724"),
+                    ("飞船周期", $"P{gun.ShipPeriod}", "\uE917"), ("核心活细胞", Field(data.Text, "core_pop"), "\uE7CB"));
+                Body(Preview(gun));
                 break;
             case 3:
                 var result = new Entry(Field(data.Text, "apgcode"), Source: data.Source, Period: Int(Field(data.Text, "period")),
@@ -77,6 +111,7 @@ public partial class Studio
             case 4 or 6: RuleReport(root); break;
             case 5: Bench(data.Text); break;
         }
+        Status.ToolTip = Status.Text;
     }
 
     void Summary(params (string Label, string Value, string Icon)[] values)

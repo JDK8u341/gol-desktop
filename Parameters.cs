@@ -47,6 +47,7 @@ public partial class Studio
         inputs.Clear();
         Fields.Children.Clear();
         FormScroll.ScrollToTop();
+        if (mode is 0 or 2 or 7) DeviceSwitch();
         var rule = Preset("rule", "演化规则", Rules, "B3/S23");
         rule.ToolTip = "从列表选择，或输入 B/S、INT、MAP 规则";
         switch (mode)
@@ -88,6 +89,7 @@ public partial class Studio
                 Threads();
                 break;
             case 3:
+                Toggle("gun", "验证飞船枪", "检测枪周期、发射数量与飞船位移。");
                 FilePicker("rle", "RLE 文件");
                 Switch("自动检测", "指定周期");
                 Numeric("max-gen", "最大代数", 1024);
@@ -95,6 +97,21 @@ public partial class Studio
                 var offsets = Pair();
                 Numeric("dx", "水平位移", 0, offsets);
                 Numeric("dy", "垂直位移", 0, offsets);
+                break;
+            case 7:
+                Switch("随机样本", "反应组合");
+                Numeric("soups", "样本数", 100000);
+                Choices("sym", "对称性", SoupSymmetries, "C1");
+                FilePicker("input", "活跃核心 RLE");
+                FilePicker("catalysts", "催化剂库（可选）");
+                Choices("reaction-sym", "反应对称性", ["C1", "D2_+1", "D2_+2", "C2_1", "C2_2", "C2_4"], "C1");
+                var periods = Pair();
+                Numeric("min-period", "枪周期下限", 4, periods);
+                Numeric("max-period", "枪周期上限", 256, periods);
+                var gunLimits = Pair();
+                Numeric("max-time", "限时（秒）", 0, gunLimits);
+                Numeric("max-solutions", "解的数量", 10, gunLimits);
+                Threads();
                 break;
             case 4 or 6:
                 var note = Label("可从列表选择常用规则，或直接输入 B/S、INT、MAP 规则后按回车。");
@@ -131,14 +148,24 @@ public partial class Studio
         return diagonal ? ["c1", "diag"] : ["c1", "even", "odd", "gutter"];
     }
 
+    Button? gunExample;
     void UpdateVisibility()
     {
         foreach (var (key, input) in inputs)
         {
             bool visible = key switch
             {
-                "period" or "dx" or "dy" or "catalysts" or "max-restore-gen" => alternate[mode],
-                "classic" or "max-changed" or "complete" or "skip-stable" or "skip-fizzle" or "min-period" => !alternate[mode],
+                "backend" when mode == 2 => alternate[mode],
+                "gpu-baseline" => inputs["backend"].Text == "gpu",
+                "soups" or "use-hashsoup" or "seed" when mode == 7 => !alternate[mode],
+                "sym" when mode == 7 => !alternate[mode] && On("use-hashsoup", true),
+                "gun-width" or "gun-height" or "density" => !alternate[mode] && !On("use-hashsoup", true),
+                "input" when mode == 7 => alternate[mode] && !On("stdin"),
+                "paste" when mode == 7 => alternate[mode] && On("stdin"),
+                "stdin" when mode == 7 => alternate[mode],
+                "reaction-sym" or "period" or "catalysts" or "max-restore-gen" => alternate[mode],
+                "dx" or "dy" => alternate[mode] && !On("gun"),
+                "classic" or "max-changed" or "complete" or "skip-stable" or "skip-fizzle" or "min-period" when mode == 2 => !alternate[mode],
                 "drop-incomplete" => !alternate[mode] && On("complete", true),
                 "seed" when mode == 2 => !alternate[mode],
                 "sym" when mode == 0 => On("use-hashsoup", true),
@@ -149,7 +176,11 @@ public partial class Studio
                 _ => true
             };
             input.Row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (input.Row.Parent is UniformGrid pair)
+                pair.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         }
+        if (mode == 3 && gunExample != null)
+            gunExample.Content = On("gun") ? "滑翔机枪示例" : "滑翔机示例";
         UpdateHeader();
     }
 
@@ -211,6 +242,36 @@ public partial class Studio
         combo.SelectedValue = Initial(key, fallback);
         AddParameter(key, caption, combo, () => combo.SelectedValue as string ?? "");
         return combo;
+    }
+
+    void DeviceSwitch()
+    {
+        string selected = Initial("backend", "auto");
+        var buttons = new UniformGrid { Rows = 1 };
+        void Select(string value)
+        {
+            selected = value;
+            foreach (Button button in buttons.Children)
+            {
+                bool current = Equals(button.Tag, value);
+                button.Background = current ? Blue : Brushes.Transparent;
+                button.Foreground = current ? Brushes.White : Muted;
+                button.FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal;
+            }
+            UpdateVisibility();
+        }
+        foreach (var (key, label) in new[] { ("auto", "自动"), ("gpu", "GPU"), ("cpu", "CPU") })
+        {
+            var button = new Button { Tag = key, Content = label, FontSize = 13, Padding = new Thickness(0, 6, 0, 6) };
+            button.Click += (_, _) => Select(key);
+            buttons.Children.Add(button);
+        }
+        AddParameter("backend", "计算设备", new Border
+        {
+            Child = buttons, CornerRadius = new CornerRadius(9), Padding = new Thickness(3),
+            Background = ColorOf("#EDF1F8")
+        }, () => selected);
+        Select(selected);
     }
 
     void Switch(string first, string second)
@@ -378,6 +439,7 @@ public partial class Studio
             fixedSeed[mode] = auto.IsChecked != true;
             seed.IsReadOnly = fixedSeed[mode] == false;
             shuffle.IsEnabled = fixedSeed[mode];
+            UpdateHeader();
         }
         auto.Click += (_, _) => UpdateSeed();
         UpdateSeed();
@@ -405,10 +467,12 @@ public partial class Studio
             Background = Tint,
             Foreground = Blue
         };
+        Button? example = null;
         void Load(string file)
         {
             path = file;
-            name.Text = file.Length == 0 ? "选择或拖入文件" : Path.GetFileName(file);
+            if (example != null && key == "catalysts") example.Content = path.Length > 0 ? "清除" : "方块示例";
+            name.Text = file.Length == 0 ? (mode == 7 && key == "catalysts" ? "使用内置库" : "选择或拖入文件") : Path.GetFileName(file);
             button.ToolTip = file.Length == 0 ? "选择或拖入文件" : file;
         }
         button.Click += (_, _) =>
@@ -421,11 +485,22 @@ public partial class Studio
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length == 1 && File.Exists(files[0])) Load(files[0]);
         };
         Load(path);
-        Button? example = null;
-        if (key != "catalysts" && File.Exists(Local("glider.rle")))
+        if (mode == 7 && key == "input")
+        {
+            example = new Button { Content = "缺块枪示例", FontSize = 12, Foreground = Blue, Background = Brushes.Transparent, Padding = new Thickness(3, 1, 3, 1) };
+            example.Click += (_, _) => Load(Local("gun-core.rle"));
+        }
+        else if (mode == 7 && key == "catalysts")
+        {
+            example = new Button { Content = "清除", FontSize = 12, Foreground = Blue, Background = Brushes.Transparent, Padding = new Thickness(3, 1, 3, 1) };
+            example.Content = path.Length > 0 ? "清除" : "方块示例";
+            example.Click += (_, _) => Load(path.Length > 0 ? "" : Local("block.rle"));
+        }
+        else if (key != "catalysts" && File.Exists(Local("glider.rle")))
         {
             example = new Button { Content = "滑翔机示例", FontSize = 12, Foreground = Blue, Background = Brushes.Transparent, Padding = new Thickness(3, 1, 3, 1) };
-            example.Click += (_, _) => Load(Local("glider.rle"));
+            example.Click += (_, _) => Load(Local(On("gun") ? "gosper.rle" : "glider.rle"));
+            if (mode == 3) gunExample = example;
         }
         AddParameter(key, caption, button, () => path, extra: example);
     }

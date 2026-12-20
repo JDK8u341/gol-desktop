@@ -1,7 +1,7 @@
 param([switch]$ReuseEngine)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$revision = '5391e1b9b9cfd03c9e1598bc04ee65f299a5dcd1'
+$revision = '43ba3424e6068da274bbb5109c30456d09a62c42'
 if (!$ReuseEngine) {
     $src = "obj/gol-search-$revision"
     if (!(Test-Path "$src/.git")) {
@@ -10,13 +10,7 @@ if (!$ReuseEngine) {
     }
     git -C $src checkout --detach $revision
     if ($LASTEXITCODE) { throw 'Checkout failed' }
-    $patch = Join-Path $PSScriptRoot 'progress.patch'
-    git -C $src apply --reverse --check $patch 2>$null
-    if ($LASTEXITCODE) {
-        git -C $src apply $patch
-        if ($LASTEXITCODE) { throw 'Cannot apply desktop progress patch' }
-    }
-    & "$src/scripts/build.ps1"
+    & "$src/scripts/build.ps1" -ExtraCmakeArgs "-DGOLX_ENABLE_CUDA=ON"
     Copy-Item "$src/build_win/golx.exe" .
     Copy-Item "$src/LICENSE" golx-LICENSE.txt
 }
@@ -26,12 +20,13 @@ try {
     $env:GOL_DESKTOP_PROGRESS = '1'
     $probe = & ./golx.exe rule-info --rule B3/S23 2>&1
     if ($LASTEXITCODE -or !($probe -match '^@golx rule 3 ') -or !($probe -match '^@lut [01]{512}$')) {
-        throw 'Rebuild golx with the desktop progress patch.'
+        throw 'Rebuild golx with official progress support.'
     }
 } finally {
     $env:GOL_DESKTOP_PROGRESS = $previous
 }
-$out = 'bin/v0.4.4'
+if (!(& ./golx.exe gun --help | Select-String -SimpleMatch '--backend')) { throw 'Missing gun backend support' }
+$out = 'bin/v0.5.0'
 dotnet publish GolDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
 if ($LASTEXITCODE) { throw 'Publish failed' }
-Compress-Archive -Path $out/GolDesktop.exe,$out/golx.exe,$out/example.json,$out/golx-LICENSE.txt,$out/glider.rle -DestinationPath bin/GolDesktop-win-x64.zip -Force
+Compress-Archive -Path $out/GolDesktop.exe,$out/golx.exe,$out/example.json,$out/golx-LICENSE.txt,$out/glider.rle,$out/gosper.rle,$out/gun-core.rle,$out/block.rle -DestinationPath bin/GolDesktop-win-x64.zip -Force

@@ -19,7 +19,7 @@ public partial class Studio
     decimal Number(string key) => inputs.TryGetValue(key, out var box) && box.Enabled && EngineOptions.TryNumber(key, box.Text, out var n) ? n : 0;
     void StartProgress()
     {
-        phase = mode switch { 0 => "soups", 1 or 2 => "search", 3 => "verify", 5 => "batches", _ => "rule" };
+        phase = mode switch { 0 => "soups", 1 or 2 or 7 => "search", 3 => "verify", 5 => "batches", _ => "rule" };
         done = nodes = 0;
         searchStart = -1;
         lut = "";
@@ -94,7 +94,7 @@ public partial class Studio
         decimal total = phase switch
         {
             "soups" => Number("soups"),
-            "search" => Number(mode == 1 ? "max-solutions" : "max-outcomes"),
+            "search" => Number(mode == 2 ? "max-outcomes" : "max-solutions"),
             "verify" => Number("period") > 0 ? Number("period") : Number("max-gen"),
             "batches" => decimal.Ceiling(Number("soups") / 8),
             "sparse" => Math.Max(512, Number("gens")),
@@ -103,7 +103,7 @@ public partial class Studio
         var (unit, caption) = phase switch
         {
             "soups" => ("样本", "样本处理进度"),
-            "search" => ("节点", "已找到的结果 / 目标上限"),
+            "search" => (mode == 7 ? "候选" : "节点", "已找到的结果 / 目标上限"),
             "verify" => ("代", Number("period") > 0 ? "周期验证进度" : "已检测代数 / 代数上限"),
             "batches" => ("批", "1 / 2   批处理网格"),
             "sparse" => ("代", "2 / 2   稀疏网格"),
@@ -137,10 +137,25 @@ public partial class Studio
             if (limit == 0) live.Visibility = Visibility.Collapsed;
             else live.Value = Math.Min(100, 100 * elapsed / limit);
             liveP.Text = limit == 0 ? $"{elapsed:N1} 秒 · 不限时" : $"{elapsed:N2} / {limit} 秒";
-            liveDetail.Text = $"已探索 {nodes:N0} 个节点     ·     已找到 {fraction}";
+            liveDetail.Text = $"已探索 {nodes:N0} 个{unit}     ·     已找到 {fraction}";
+            if (mode == 7 && !alternate[mode] && Number("soups") > 0)
+            {
+                live.Visibility = Visibility.Visible;
+                live.Value = Math.Min(100, 100d * nodes / (double)Number("soups"));
+                liveTitle.Text = "随机样本筛选";
+                liveP.Text = $"{live.Value:N1}%";
+                liveDetail.Text = $"已测试 {nodes:N0} / {Number("soups"):N0}     ·     已找到 {fraction}";
+            }
         }
         else if (phase == "soups" && rate > 0 && done < total)
             liveDetail.Text += $"     ·     预计剩余 {(double)(total - done) / rate:N1} 秒";
+        if (mode == 3 && On("gun") && active != null && !active.HasExited)
+        {
+            Unit.Text = liveTitle.Text = "验证周期发射";
+            Busy.Visibility = live.Visibility = Visibility.Collapsed;
+            Count.Text = Percent.Text = liveDetail.Text = liveRate.Text = "";
+            liveP.Text = $"{t:N1} 秒";
+        }
         Status.Text = $"{(On("header-rule") ? "沿用文件规则" : inputs["rule"].Text)}    ·    已用时 {t:N1} 秒";
         liveRate.Text = $"累计{unit}数    ·    平均 {rate:N0} {unit} / 秒";
         graph.History = points;

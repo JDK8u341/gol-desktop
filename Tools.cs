@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 internal record Dispatch(string General, string StageA, string Tile)
 {
-    // gol-search 5391e1b: rule_compiler.cpp (567,624), soup_engine.cpp (2622,5491,5665).
+    // Mirror CPU dispatch in rule_compiler.cpp and soup_engine.cpp.
     internal static Dispatch Select(Func<string, bool> has, bool life, bool b0)
     {
         bool wide = has("avx512f") && has("avx512bw") && has("avx512dq") && has("avx512vl");
@@ -73,6 +73,7 @@ public partial class Studio
         string table = report!.Lut;
         if (mode == 6)
         {
+            string dataGpu = report.Source;
             var cpu = root.GetProperty("cpu_features");
             bool Has(string key) => cpu.GetProperty(key).GetBoolean();
             var dispatch = Dispatch.Select(Has, Read("rule_kind") == "B3S23", table.StartsWith('1'));
@@ -80,7 +81,10 @@ public partial class Studio
                 "ProcessorNameString", null)?.ToString()?.Trim() ?? RuntimeInformation.ProcessArchitecture.ToString();
             SetState("已检测", model + "    ·    " + Environment.ProcessorCount + " 个逻辑处理器", Teal);
             Summary(("规则内核", tier, "\uE943"), ("通用计算", dispatch.General, "\uE950"), ("可用指令集", $"{Flags.Count(x => Has(x.Key))} / {Flags.Length}", "\uE73E"));
-            Section(body, "引擎选择");
+            Section(body, "GPU 加速");
+            Row(body, "本机 CUDA 设备", dataGpu, dataGpu.StartsWith("未") ? Muted : Teal);
+            Row(body, "支持的任务", "随机统计、催化搜索、枪搜索");
+            Section(body, "CPU 内核", 16);
             Row(body, "检测规则", rule);
             Row(body, "批处理与稀疏网格", dispatch.General, Blue);
             Row(body, "随机统计 · 阶段 A", dispatch.StageA, Blue);
@@ -92,7 +96,7 @@ public partial class Studio
             note.LineHeight = 22;
             note.Margin = new Thickness(0, 4, 0, 12);
             body.Children.Add(note);
-            Row(body, "版本", "Gol Desktop 0.4.4   /   golx 5391e1b · CPU");
+            Row(body, "版本", "Gol Desktop 0.5.0   /   golx 43ba342 · CUDA");
         }
         else
         {

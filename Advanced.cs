@@ -14,6 +14,9 @@ public partial class Studio
 
     static string ParameterTip(string key) => key switch
     {
+        "backend" => "自动优先使用 CUDA，无可用设备时使用 CPU。GPU 模式也允许引擎回退。结果显示引擎报告的设备。",
+        "gun-width" or "gun-height" => "--size · 取值 1 至 48",
+        "reaction-sym" => "--sym · 反应组合的对称性",
         "stage-a-gen" => "--stage-a-gen · 第一阶段演化代数，0 表示跳过",
         "sample-count" => "--sample-count · 在 JSON 中逐个记录前 N 个样本，0 表示不记录",
         "lookahead" => "--lookahead · 每次搜索向前检查的行数",
@@ -32,7 +35,7 @@ public partial class Studio
     void UpdateHeader()
     {
         if (advanced == null || advancedHost != null) return;
-        int count = advancedDefaults.Count(item => inputs.TryGetValue(item.Key, out var input) && input.Enabled && input.Text != item.Value);
+        int count = advancedDefaults.Count(item => (item.Key != "seed" || fixedSeed[mode]) && inputs.TryGetValue(item.Key, out var input) && input.Enabled && input.Text != item.Value);
         advanced.Header = WithIcon(count > 0 ? $"高级设置   ·   已改 {count} 项" : "高级设置", "\uE713");
     }
 
@@ -60,6 +63,7 @@ public partial class Studio
         {
             case 0:
                 Seed();
+                Toggle("gpu-baseline", "使用基准 CUDA 内核", "仅用于性能对照，正常搜索请关闭。");
                 Toggle("use-hashsoup", "使用 HashSoup", "关闭后改用快速随机数生成器，仅生成 C1 样本。", true);
                 Numeric("stage-a-gen", "阶段 A 代数上限", 256);
                 Numeric("max-gen", "最大代数", 25000);
@@ -72,7 +76,10 @@ public partial class Studio
                 Numeric("jumpahead", "步进行数", 1, depth);
                 Numeric("native-budget", "原生求解冲突预算", 256);
                 Seed();
+                Toggle("exhaustive-wide", "宽搜索保留全部分支", "宽度 ≥ 12 时取消分支截断，可能增加耗时和内存。不限时已自动启用。");
+                Toggle("show-partials", "显示最佳局部图案", "将最深局部图案写入日志，未找到完整解时提供预览。", true);
                 Paths("partials", "初始图案（可多选）");
+                Paths("partial-out", "保存最佳局部图案");
                 break;
             case 2:
                 PasteOption();
@@ -89,14 +96,25 @@ public partial class Studio
                 Toggle("skip-stable", "跳过静物", "过滤周期为 1 的稳定结果。");
                 Toggle("skip-fizzle", "跳过无净变化结果", "过滤恢复到原始背景的结果。");
                 break;
+            case 7:
+                PasteOption();
+                Seed();
+                Toggle("use-hashsoup", "使用 HashSoup", "关闭后可以设置随机初态的尺寸和密度。", true);
+                var size = Pair();
+                Numeric("gun-width", "样本宽度", 16, size);
+                Numeric("gun-height", "样本高度", 16, size);
+                Numeric("density", "活细胞密度（%）", 50);
+                Numeric("screen-gen", "筛选代数", 512);
+                Numeric("max-gen", "最大代数", 4096);
+                break;
             case 3:
                 Toggle("header-rule", "沿用 RLE 规则", "不传 --rule。文件未指定规则时引擎使用 B3/S23。");
                 PasteOption();
                 break;
         }
-        if (mode is 0 or 1 or 2 or 4)
+        if (mode is 0 or 1 or 2 or 4 or 7)
         {
-            Paths("json", mode is 1 or 2 ? "自动保存 JSON / JSONL" : "自动保存 JSON");
+            Paths("json", mode is 1 or 2 or 7 ? "自动保存 JSON / JSONL" : "自动保存 JSON");
             if (mode == 0) Paths("out", "额外 JSON 副本");
         }
         var inspect = ActionButton("查看命令与帮助", "\uE756", ShowCommand);
@@ -135,7 +153,7 @@ public partial class Studio
         };
         AutomationProperties.SetAutomationId(check, key);
         inputs.Add(key, new(name, check, () => check.IsChecked == true ? "1" : "0"));
-        advancedHost!.Children.Add(check);
+        (advancedHost ?? Fields).Children.Add(check);
         check.Checked += (_, _) => UpdateVisibility();
         check.Unchecked += (_, _) => UpdateVisibility();
     }
@@ -183,9 +201,9 @@ public partial class Studio
             {
                 var save = new SaveFileDialog
                 {
-                    FileName = Modes[mode] + (key == "out" ? "-copy" : ""),
+                    FileName = Modes[mode] + (key == "out" ? "-copy" : key == "partial-out" ? "-partial" : ""),
                     OverwritePrompt = false,
-                    Filter = mode is 1 or 2 ? "JSON|*.json|JSON Lines|*.jsonl" : "JSON|*.json"
+                    Filter = key == "partial-out" ? "RLE|*.rle|JSON|*.json|JSON Lines|*.jsonl" : mode is 1 or 2 or 7 ? "JSON|*.json|JSON Lines|*.jsonl" : "JSON|*.json"
                 };
                 if (save.ShowDialog(this) == true) Apply(save.FileName);
             }
@@ -214,7 +232,7 @@ public partial class Studio
             using var process = Process.Start(info)!;
             string help = await process.StandardOutput.ReadToEndAsync();
             if (!IsVisible) return;
-            var text = string.Join("\n", help.Split('\n').Where(line => !line.Contains("--gpu")));
+            var text = help;
             var dialog = new Window { Title = "命令与帮助 · " + modeName, Owner = this, Width = 740, Height = 530, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var panel = new DockPanel { Margin = new Thickness(18) };
             var command = Log(cmd);

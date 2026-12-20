@@ -50,7 +50,7 @@ static async Task<(string Output, string Events)> Run(params string[] args)
         RedirectStandardOutput = true,
         CreateNoWindow = true
     };
-    info.Environment["GOL_DESKTOP_PROGRESS"] = "1";
+    if (!args.Contains("--help") && !args.Contains("--progress-stream")) args = [..args, "--progress-stream"];
     foreach (var arg in args) info.ArgumentList.Add(arg);
     using var p = Process.Start(info)!;
     var errors = p.StandardError.ReadToEndAsync();
@@ -88,6 +88,7 @@ try
     {
         ["rule"] = "B3/S23",
         ["soups"] = "64",
+        ["backend"] = "cpu",
         ["seed"] = "test seed",
         ["sym"] = "C1",
         ["threads"] = "2",
@@ -109,6 +110,9 @@ try
         ["jumpahead"] = "1",
         ["seed"] = "test",
         ["native-budget"] = "256",
+        ["partial-out"] = Dest("partial.json"),
+        ["show-partials"] = "1",
+        ["exhaustive-wide"] = "1",
         ["max-time"] = "0.6",
         ["max-solutions"] = "1"
     };
@@ -137,6 +141,7 @@ try
         ["input"] = "glider.rle",
         ["catalysts"] = "glider.rle",
         ["max-restore-gen"] = "20",
+        ["backend"] = "auto",
         ["max-time"] = "0.2"
     };
     File.WriteAllText(Dest("classic.txt"), "c3\nh3\nw3\nskipstable\nskipfizzle\nr40 40\nooo\n.1.\nooo!\n");
@@ -149,6 +154,7 @@ try
     Check(summary.RootElement.GetProperty("sample_indices").GetArrayLength() == 3 &&
           File.ReadAllText(Dest("s.json")) == File.ReadAllText(Dest("copy.json")), "sample count and extra output");
     await Run(shipArgs.ToArray());
+    Check(File.Exists(Dest("partial.json")), "ship partial file");
     string lines = File.ReadAllText(Dest("f.jsonl"));
     using var unpacked = JsonDocument.Parse(EngineOptions.FromLines(lines));
     Check(unpacked.RootElement.GetArrayLength() == 1 && EngineOptions.ToLines(unpacked.RootElement.GetRawText()).Length > 0, "ship JSONL");
@@ -169,12 +175,29 @@ try
     await Run(verifyArgs.ToArray());
     await Run(benchArgs.ToArray());
     await Run(ruleArgs.ToArray());
-    foreach (var argsForMode in new[] { soupArgs, shipArgs, reactArgs.Concat(catArgs).ToList(), verifyArgs, benchArgs, ruleArgs })
+    var gunVerify = EngineOptions.Arguments("verify", new() { ["gun"]="1", ["rle"]="gosper.rle" }, null, null);
+    Check((await Run(gunVerify.ToArray())).Output.Contains("gun_period=30"), "Gosper P30 verification");
+    var reaction = EngineOptions.Arguments("gun", new() {
+        ["input"]="gun-core.rle", ["catalysts"]="block.rle", ["reaction-sym"]="C1", ["rule"]="B3/S23",
+        ["backend"]="auto", ["max-gen"]="1024", ["screen-gen"]="256", ["threads"]="2",
+        ["min-period"]="4", ["max-period"]="256", ["max-solutions"]="0", ["max-time"]="0"
+    }, Dest("guns.jsonl"), null);
+    var guns = await Run(reaction.ToArray());
+    Check(guns.Events.Contains("@record ") && File.ReadAllText(Dest("guns.jsonl")).Contains("xq4_153"), "gun reaction stream and JSONL");
+    var randomGun = EngineOptions.Arguments("gun", new() {
+        ["soups"]="32", ["seed"]="test", ["use-hashsoup"]="0", ["gun-width"]="12", ["gun-height"]="9",
+        ["density"]="45", ["backend"]="gpu"
+    }, null, null);
+    Check((await Run(randomGun.ToArray())).Output.Contains("tested=32"), "GPU gun batch or CPU fallback");
+    var baseline = EngineOptions.Arguments("soup", new() { ["soups"]="8", ["gpu-baseline"]="1", ["backend"]="gpu" }, null, null);
+    await Run(baseline.ToArray());
+    foreach (var argsForMode in new[] { soupArgs.Concat(baseline).ToList(), shipArgs, reactArgs.Concat(catArgs).ToList(),
+        verifyArgs.Concat(gunVerify).ToList(), benchArgs, ruleArgs, reaction.Concat(randomGun).ToList() })
     {
         var help = await Run(argsForMode[0], "--help");
         var missing = Regex.Matches(help.Output, @"--[a-z][a-z-]*").Select(m => m.Value)
             .Except(["--gpu", "--help"]).Except(argsForMode).ToArray();
-        Check(missing.Length == 0, argsForMode[0] + " CPU options" + (missing.Length == 0 ? "" : " missing " + string.Join(",", missing)));
+        Check(missing.Length == 0, argsForMode[0] + " options" + (missing.Length == 0 ? "" : " missing " + string.Join(",", missing)));
     }
 }
 finally

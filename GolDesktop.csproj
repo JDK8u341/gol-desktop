@@ -4,7 +4,7 @@
     <TargetFramework>net9.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <AssemblyName>GolDesktop</AssemblyName>
-    <Version>0.4.4</Version>
+    <Version>0.5.0</Version>
     <ApplicationIcon>assets/Gol.ico</ApplicationIcon>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -13,7 +13,7 @@
     <Compile Remove="tests/**/*.cs" />
     <InternalsVisibleTo Include="Gol.Tests" />
     <Resource Include="assets/Gol.ico" />
-    <None Update="golx.exe;golx-LICENSE.txt;example.json;glider.rle" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="golx.exe;golx-LICENSE.txt;example.json;glider.rle;gosper.rle;gun-core.rle;block.rle" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
 

@@ -95,7 +95,8 @@ public partial class Studio
         if (mode == 0 && entry.Code.Contains('_') && entry.Code.Length >= 3)
             period = entry.Category == "静物" ? 1 : Int(entry.Code.Split('_')[0][2..]);
         var line = Label($"初始 {cells.Count:N0} 个活细胞" + (period > 0 ? $"    ·    周期 {period}" : "") +
-            (mode is 1 or 2 ? $"    ·    位移 ({entry.Dx}, {entry.Dy})" : ""), 12);
+            (entry.Shots > 0 ? $"\n每周期 {entry.Shots} 艘 · P{entry.ShipPeriod} · 位移 ({entry.Dx}, {entry.Dy})\n{entry.GunShip}" :
+             mode is 1 or 2 && entry.Depth == 0 ? $"    ·    位移 ({entry.Dx}, {entry.Dy})" : ""), 12);
         line.TextWrapping = TextWrapping.Wrap;
         footer.Children.Add(line);
         panel.Children.Add(canvas);

@@ -12,9 +12,9 @@ public partial class Studio : Window
     [STAThread]
     public static void Main() => new Application().Run(new Studio());
 
-    static readonly string[] Names = ["随机统计", "飞船搜索", "反应搜索", "图案验证", "规则分析", "性能测试", "工具信息"];
-    static readonly string[] Modes = ["soup", "ship", "react", "verify", "rule-info", "bench", "rule-info"];
-    static readonly string[] Icons = ["\uE9D9", "\uE724", "\uE8D4", "\uE73E", "\uE943", "\uE9F9", "\uE946"];
+    static readonly string[] Names = ["随机统计", "飞船搜索", "反应搜索", "图案验证", "规则分析", "性能测试", "工具信息", "枪搜索"];
+    static readonly string[] Modes = ["soup", "ship", "react", "verify", "rule-info", "bench", "rule-info", "gun"];
+    static readonly string[] Icons = ["\uE9D9", "\uE724", "\uE8D4", "\uE73E", "\uE943", "\uE9F9", "\uE946", "\uE7C1"];
     static readonly string[] Help = [
         "运行随机初态，按出现次数统计稳定对象。",
         "设置速度和宽度范围，搜索能周期性平移的图案。",
@@ -22,7 +22,8 @@ public partial class Studio : Window
         "打开 RLE 文件，自动检测周期和位移，或指定参数进行验证。",
         "分析规则的邻域条件、对称性和编译内核。",
         "测量批处理和稀疏网格演化速度。",
-        "检测当前设备可用的指令集和所选规则对应的内核。"
+        "检测当前设备可用的指令集和所选规则对应的内核。",
+        "从随机样本或活跃核心搜索周期性发射滑翔机或其他飞船的图案。"
     ];
     static readonly Brush Blue = ColorOf("#365AD7"), Muted = ColorOf("#586984"), Ink = ColorOf("#18243D"),
         Line = ColorOf("#E6EBF3"), Teal = ColorOf("#078572"), Tint = ColorOf("#EEF3FF"), Red = ColorOf("#BF373E");
@@ -47,10 +48,11 @@ public partial class Studio : Window
         Brand.Source = decoder.Frames.MaxBy(frame => frame.PixelWidth);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 18);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height - 18);
-        for (int i = 0; i < Names.Length; i++)
+        foreach (int i in new[] { 0, 1, 7, 2, 3, 4, 5, 6 })
         {
             int index = i;
             var b = ActionButton(Names[i], Icons[i], () => SelectMode(index));
+            b.Tag = i;
             b.Margin = new Thickness(2, 0, 0, 0);
             Nav.Children.Add(b);
         }
@@ -59,8 +61,8 @@ public partial class Studio : Window
             for (int i = 0; i < Names.Length; i++)
             {
                 var b = (Button)Nav.Children[i];
-                b.Padding = new Thickness(ActualWidth < 1120 ? 9 : 12, 10, ActualWidth < 1120 ? 9 : 12, 10);
-                b.Content = ActualWidth < 1120 ? Names[i] : WithIcon(Names[i], Icons[i]);
+                b.Padding = new Thickness(ActualWidth < 1190 ? 9 : 12, 10, ActualWidth < 1190 ? 9 : 12, 10);
+                b.Content = ActualWidth < 1190 ? Names[(int)b.Tag] : WithIcon(Names[(int)b.Tag], Icons[(int)b.Tag]);
             }
         };
         clock.Tick += (_, _) => RefreshMeter();
@@ -124,9 +126,9 @@ public partial class Studio : Window
         for (int i = 0; i < Nav.Children.Count; i++)
         {
             var button = (Button)Nav.Children[i];
-            button.Background = i == mode ? Tint : Brushes.Transparent;
-            button.Foreground = i == mode ? Blue : Muted;
-            button.FontWeight = i == mode ? FontWeights.SemiBold : FontWeights.Normal;
+            button.Background = (int)button.Tag == mode ? Tint : Brushes.Transparent;
+            button.Foreground = (int)button.Tag == mode ? Blue : Muted;
+            button.FontWeight = (int)button.Tag == mode ? FontWeights.SemiBold : FontWeights.Normal;
         }
         MakeForm();
         Heading.Text = Names[mode];
@@ -134,11 +136,57 @@ public partial class Studio : Window
         Ready();
         if (mode == 6) { Execute(Run, new RoutedEventArgs()); return; }
         if (reports.TryGetValue(mode, out var last)) Display(last);
+        else if (mode == 7 && File.Exists(Local("gosper.rle"))) GunIntro();
         else if (mode == 0 && File.Exists(Local("example.json")))
         {
             try { Display(new("B3/S23", "", File.ReadAllText(Local("example.json")), Patterns.Life, 0, "", true)); }
             catch (Exception e) { SetState("示例加载失败", e.Message, Red); }
         }
+    }
+
+    void GunIntro()
+    {
+        string rle;
+        try { rle = File.ReadAllText(Local("gosper.rle")); }
+        catch (IOException) { return; }
+        Results.Children.Clear();
+        report = new Report("B3/S23", "", null, Patterns.Life, 0, rle, Sample: true);
+        SetState("示例", "Gosper 滑翔机枪    ·    B3/S23    ·    每 30 代发射一艘滑翔机", Blue);
+        var grid = Columns(-1.65, 14, -1);
+        At(grid, Preview(new Entry("Gosper · P30", Source: rle, Period: 30, Dx: 1, Dy: 1,
+            GunShip: "xq4_153", Shots: 1, ShipPeriod: 4)), 0);
+        var guide = new StackPanel();
+        void Explain(string title, string text)
+        {
+            Section(guide, title, guide.Children.Count == 0 ? 0 : 24);
+            var detail = Label(text, 14);
+            detail.TextWrapping = TextWrapping.Wrap;
+            detail.LineHeight = 23;
+            guide.Children.Add(detail);
+        }
+        Explain("随机样本", "从随机初态中寻找周期性发射飞船的图案。可在高级设置中切换生成方式。");
+        Explain("反应组合", "围绕活跃核心摆放催化剂。示例从缺少右侧方块的枪出发，搜索能恢复发射的方块位置。");
+        var load = ActionButton("载入反应示例", "\uE8E5", () =>
+        {
+            foreach (var (key, box) in inputs) history[(mode, key)] = box.Text;
+            alternate[mode] = true;
+            history[(mode, "rule")] = "B3/S23";
+            history[(mode, "stdin")] = "0";
+            history[(mode, "reaction-sym")] = "C1";
+            history[(mode, "input")] = Local("gun-core.rle");
+            history[(mode, "catalysts")] = Local("block.rle");
+            history[(mode, "min-period")] = "4";
+            history[(mode, "max-period")] = "256";
+            MakeForm();
+            SetState("待运行", "已载入缺块枪和方块。点击「开始运行」搜索可行的位置。");
+        });
+        load.Margin = new Thickness(0, 14, 0, 0);
+        load.Foreground = Blue;
+        load.Background = Tint;
+        guide.Children.Add(load);
+        Explain("计算设备", "自动模式优先用 CUDA 筛选候选，无可用设备时回退到 CPU。结果页显示引擎报告的设备。");
+        At(grid, Card(new ScrollViewer { Content = guide, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }), 2);
+        Results.Children.Add(grid);
     }
 
     void Idle()
@@ -168,7 +216,7 @@ public partial class Studio : Window
         Results.Children.Add(Card(panel));
     }
 
-    ProcessStartInfo Command(Dictionary<string, string> values, string file, string? copy)
+    ProcessStartInfo Command(Dictionary<string, string> values, string file, string? copy, string? partial)
     {
         var info = new ProcessStartInfo(Local("golx.exe"))
         {
@@ -179,10 +227,9 @@ public partial class Studio : Window
             RedirectStandardInput = true,
             StandardInputEncoding = new UTF8Encoding(false)
         };
-        info.Environment["GOL_DESKTOP_PROGRESS"] = "1";
         foreach (var (key, value) in values)
         {
-            if (key is "json" or "out" or "partials") continue;
+            if (key is "json" or "out" or "partials" or "partial-out" || (mode == 7 && key == "catalysts")) continue;
             bool empty = string.IsNullOrWhiteSpace(value);
             if (empty || (numericFields.Contains(key) && !EngineOptions.TryNumber(key, value, out _)))
             {
@@ -194,8 +241,12 @@ public partial class Studio : Window
         }
         if (mode == 1 && Number("width") > Number("max-width"))
             throw new ArgumentException("起始宽度不能超过最大宽度。");
-        string? json = mode is 0 or 1 or 2 or 4 or 6 ? file : null;
-        foreach (string arg in EngineOptions.Arguments(Modes[mode], values, json, copy)) info.ArgumentList.Add(arg);
+        if (mode == 7 && (Number("min-period") < 1 || Number("min-period") > Number("max-period")))
+            throw new ArgumentException("周期下限应至少为 1 且不超过上限。");
+        string? json = mode is 0 or 1 or 2 or 4 or 6 or 7 ? file : null;
+        var args = new Dictionary<string, string>(values);
+        if (partial != null) args["partial-out"] = partial;
+        foreach (string arg in EngineOptions.Arguments(Modes[mode], args, json, copy)) info.ArgumentList.Add(arg);
         return info;
     }
 
@@ -218,12 +269,19 @@ public partial class Studio : Window
         if (!fixedSeed[mode] && seedBox != null && inputs.TryGetValue("seed", out var field) && field.Enabled)
             seedBox.Text = NewSeed();
         var values = CurrentOptions();
-        bool lines = mode is 1 or 2 && values.GetValueOrDefault("json", "").EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase);
+        bool lines = mode is 1 or 2 or 7 && values.GetValueOrDefault("json", "").EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase);
         string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + (lines ? ".jsonl" : ".json"));
+        string? partial = null;
+        if (values.TryGetValue("partial-out", out var dest) && dest.Length > 0)
+        {
+            if (string.Equals(dest, values.GetValueOrDefault("json"), StringComparison.OrdinalIgnoreCase))
+            { SetState("无法运行", "局部图案和搜索结果需要分别保存。", Red); return; }
+            partial = file + ".partial" + Path.GetExtension(dest);
+        }
         string? copy = string.IsNullOrEmpty(values.GetValueOrDefault("out")) ? null : file + ".copy.json";
         try
         {
-            var command = Command(values, file, copy);
+            var command = Command(values, file, copy, partial);
             Ready();
             using var process = Process.Start(command)!;
             active = process;
@@ -246,7 +304,7 @@ public partial class Studio : Window
             clock.Stop();
             timer.Stop();
             RefreshMeter();
-            bool interrupted = stopped && mode is 1 or 2;
+            bool interrupted = stopped && mode is 1 or 2 or 7;
             if (interrupted)
             {
                 done = captured.Count;
@@ -268,13 +326,15 @@ public partial class Studio : Window
             string? json = File.Exists(file) ? await File.ReadAllTextAsync(file) : null;
             if (lines && json != null) json = EngineOptions.FromLines(json);
             string source = values.GetValueOrDefault("paste", "");
+            if (mode == 6) source = await Task.Run(CudaDevice.Describe);
             if (mode == 3 && values.TryGetValue("rle", out var rle) && new FileInfo(rle).Length < 2000000)
                 source = await File.ReadAllTextAsync(rle);
-            if (mode == 3 && Number("period") == 0 && done > 0)
+            if (mode == 3 && (On("gun") || (Number("period") == 0 && done > 0)))
             {
+                Busy.Visibility = Visibility.Visible;
                 Unit.Text = "已检测到周期";
                 Percent.Text = "完成";
-                Count.Text = $"已检测 {done:N0} 代，上限 {Number("max-gen"):N0} 代";
+                Count.Text = On("gun") ? "已验证周期发射" : $"已检测 {done:N0} 代，上限 {Number("max-gen"):N0} 代";
                 Busy.Value = 100;
             }
             Meter.Visibility = mode == 6 ? Visibility.Collapsed : Visibility.Visible;
@@ -286,6 +346,7 @@ public partial class Studio : Window
             {
                 SaveOutput("json", file, values);
                 SaveOutput("out", copy, values);
+                if (partial != null && File.Exists(partial)) SaveOutput("partial-out", partial, values);
             }
             catch (Exception ex) { SetState("已完成，保存失败", ex.Message, Red); }
         }
@@ -297,7 +358,7 @@ public partial class Studio : Window
             captured.Clear();
             active = null;
             Idle();
-            foreach (var path in new[] { file, copy })
+            foreach (var path in new[] { file, copy, partial })
                 if (path != null) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
@@ -339,9 +400,9 @@ public partial class Studio : Window
     void Export(object sender, RoutedEventArgs e)
     {
         if (report == null) return;
-        var dlg = new SaveFileDialog { FileName = Modes[mode], Filter = report.Json == null ? "Text|*.txt" : report.Sample ? "JSON|*.json" : mode is 1 or 2 ? "JSON|*.json|JSON Lines|*.jsonl|Text|*.txt" : "JSON|*.json|Text|*.txt" };
+        var dlg = new SaveFileDialog { FileName = Modes[mode], Filter = report.Json == null ? "Text|*.txt" : report.Sample ? "JSON|*.json" : mode is 1 or 2 or 7 ? "JSON|*.json|JSON Lines|*.jsonl|Text|*.txt" : "JSON|*.json|Text|*.txt" };
         if (dlg.ShowDialog(this) != true) return;
-        try { File.WriteAllText(dlg.FileName, dlg.FilterIndex == 1 ? report.Json ?? report.Text : dlg.FilterIndex == 2 && mode is 1 or 2 ? EngineOptions.ToLines(report.Json!) : report.Text); }
+        try { File.WriteAllText(dlg.FileName, dlg.FilterIndex == 1 ? report.Json ?? report.Text : dlg.FilterIndex == 2 && mode is 1 or 2 or 7 ? EngineOptions.ToLines(report.Json!) : report.Text); }
         catch (Exception ex) { MessageBox.Show(this, ex.Message); }
     }
 }

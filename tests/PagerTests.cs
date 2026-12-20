@@ -13,6 +13,7 @@ internal static class PagerTests
         Exception? error = null;
         var thread = new Thread(() =>
         {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             try { Exercise(); }
             catch (Exception ex) { error = ex; }
         });
@@ -98,6 +99,64 @@ internal static class PagerTests
             if (prev.IsEnabled || next.IsEnabled) throw new Exception("Single-page filter");
             search.Text = "no match";
             if (number.IsEnabled) throw new Exception("Empty filter");
+
+            void Click(string label)
+            {
+                var button = Descendants(window).OfType<Button>().First(b => b.IsVisible &&
+                    (AutomationProperties.GetName(b) == label || Equals(b.Content, label)));
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Pump(80);
+            }
+            void CheckResult(string expected)
+            {
+                for (int n = 0; n < 200 && window.State.Text == "运行中"; ++n) Pump(50);
+                if (window.State.Text != "已完成" && window.State.Text != "已检测")
+                    throw new Exception(window.State.Text + " " + window.Status.Text);
+                if (!Descendants(window).OfType<TextBlock>().Any(t => t.Text.Contains(expected)))
+                    throw new Exception("Missing result " + expected);
+            }
+            void Shot(string name)
+            {
+                if (Environment.GetEnvironmentVariable("GOL_CAPTURE") is not { } folder) return;
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96,96,PixelFormats.Pbgra32);
+                bitmap.Render(window);
+                var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using var stream = System.IO.File.Create(System.IO.Path.Combine(folder,name+".png"));
+                png.Save(stream);
+            }
+            Click("枪搜索");
+            Shot("gun");
+            Click("GPU");
+            Click("载入反应示例");
+            window.Run.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            CheckResult("滑翔机枪");
+            Shot("gun-found");
+            Click("CPU");
+            window.Run.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            CheckResult("滑翔机枪");
+            if (!window.Status.Text.StartsWith("CPU")) throw new Exception("CPU selection ignored");
+            window.Width = 1000;
+            window.Height = 640;
+            Pump(120);
+            Shot("narrow");
+            Click("图案验证");
+            var toggle = Descendants(window).OfType<CheckBox>().Single(c => Equals(c.Content, "验证飞船枪"));
+            toggle.IsChecked = true;
+            Click("滑翔机枪示例");
+            window.Run.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            CheckResult("P30");
+            window.Width = 1240;
+            window.Height = 824;
+            Click("工具信息");
+            CheckResult("本机 CUDA 设备");
+            Shot("device");
+            Click("飞船搜索");
+            var sym = Descendants(window).OfType<ComboBox>().Single(c => AutomationProperties.GetAutomationId(c) == "sym");
+            sym.SelectedValue = "c1";
+            window.Run.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            CheckResult("局部图案 · 未完成");
+            Console.WriteLine("OK gun search, verification, CUDA info and ship partial UI");
         }
         finally { window.Close(); }
     }

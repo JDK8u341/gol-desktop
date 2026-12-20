@@ -8,6 +8,8 @@ internal static class EngineOptions
 
     public static (decimal Min, decimal Max) Bounds(string key) => key switch
     {
+        "gun-width" or "gun-height" => (1, 48),
+        "density" => (1, 99),
         "dx" or "dy" => (int.MinValue, int.MaxValue),
         "width" or "max-width" => (1, 61),
         "stage-a-gen" or "min-period" => (0, int.MaxValue),
@@ -28,7 +30,8 @@ internal static class EngineOptions
 
     public static List<string> Arguments(string mode, Dictionary<string, string> values, string? json, string? extra, bool preview = false)
     {
-        var args = new List<string> { mode };
+        var args = new List<string> { mode, "--progress-stream" };
+        if (mode == "gun") args.AddRange(["--mode", values.ContainsKey("soups") ? "soup" : "reaction"]);
         if (mode == "react") args.AddRange(["--mode", values.ContainsKey("catalysts") ? "catalyst" : "drifter"]);
         foreach (var (key, raw) in values)
         {
@@ -37,11 +40,23 @@ internal static class EngineOptions
             {
                 case "json" or "out" or "partials" or "stdin" or "header-rule" or "size-height":
                     continue;
+                case "gun-width":
+                    args.AddRange(["--size", value + "x" + values["gun-height"].Trim()]);
+                    continue;
+                case "gun-height": continue;
+                case "reaction-sym":
+                    args.AddRange(["--sym", value]);
+                    continue;
+                case "partial-out" when value == "":
+                case "catalysts" when mode == "gun" && value == "":
+                    continue;
+                case "partial-out" or "backend": break;
+                case "gun" or "gpu-baseline" or "exhaustive-wide" or "show-partials":
                 case "classic" or "drop-incomplete" or "skip-stable" or "skip-fizzle":
                     if (value == "1") args.Add("--" + key);
                     continue;
                 case "paste":
-                    args.AddRange([mode == "react" ? "--input" : "--rle", "-"]);
+                    args.AddRange([mode is "react" or "gun" ? "--input" : "--rle", "-"]);
                     continue;
                 case "size-width":
                     args.AddRange(["--max-size", value + "x" + values["size-height"].Trim()]);
