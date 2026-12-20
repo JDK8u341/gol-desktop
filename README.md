@@ -1,5 +1,7 @@
 # Gol Desktop
 
+Gol Desktop 采用 [Apache License 2.0](LICENSE) 开源。随附的 golx 引擎保留[上游许可证](golx-LICENSE.txt)。
+
 [gol-search](https://github.com/JDK8u341/gol-search) 的中文 Windows x64 桌面客户端。搜索、图案演化和硬件检测都在运行程序的电脑上完成。
 
 ## 快速开始
