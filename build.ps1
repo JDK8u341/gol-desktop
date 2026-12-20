@@ -29,4 +29,5 @@ if (!(& ./golx.exe gun --help | Select-String -SimpleMatch '--backend')) { throw
 $out = 'bin/v0.5.0'
 dotnet publish GolDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
 if ($LASTEXITCODE) { throw 'Publish failed' }
-Compress-Archive -Path $out/GolDesktop.exe,$out/golx.exe,$out/example.json,$out/golx-LICENSE.txt,$out/glider.rle,$out/gosper.rle,$out/gun-core.rle,$out/block.rle -DestinationPath bin/GolDesktop-win-x64.zip -Force
+Copy-Item LICENSE $out/LICENSE
+Compress-Archive -Path $out/LICENSE,$out/GolDesktop.exe,$out/golx.exe,$out/example.json,$out/golx-LICENSE.txt,$out/glider.rle,$out/gosper.rle,$out/gun-core.rle,$out/block.rle -DestinationPath bin/GolDesktop-win-x64.zip -Force
