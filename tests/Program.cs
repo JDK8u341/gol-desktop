@@ -15,8 +15,11 @@ PagerTests.Run();
 
 const string wide = "avx512f avx512bw avx512dq avx512vl avx2";
 const string full = wide + " avx512vpopcntdq bmi2";
-Check(Simulate(full) == new Dispatch("AVX-512", "AVX-512", "AVX-512"), "full SIMD");
-Check(Simulate(wide + " bmi2") == new Dispatch("AVX2", "AVX-512", "AVX2"), "no VPOPCNTDQ");
+Check(Simulate(full) == new Dispatch("AVX-512", "AVX-512", "AVX-512 · VPOPCNTDQ"), "full SIMD");
+Check(Simulate(wide + " bmi2") == new Dispatch("AVX-512", "AVX-512", "AVX-512 · BW"), "no VPOPCNTDQ");
+Check(Simulate(wide) == new Dispatch("Scalar", "AVX-512", "AVX-512 · BW"), "Tile24 independent of BMI2");
+Check(Simulate(full.Replace("avx512vl", "")) == new Dispatch("AVX2", "AVX2", "AVX2"), "missing VL");
+Check(Simulate(wide + " bmi2", false) == new Dispatch("AVX-512", "AVX-512", "未启用"), "INT without VPOPCNTDQ");
 Check(Simulate("avx2 bmi2") == new Dispatch("AVX2", "AVX2", "AVX2"), "AVX2");
 Check(Simulate("avx2") == new Dispatch("Scalar", "AVX2", "AVX2"), "no BMI2");
 Check(Simulate("") == new Dispatch("Scalar", "Scalar", "未启用"), "scalar");

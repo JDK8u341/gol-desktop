@@ -13,11 +13,12 @@ internal record Dispatch(string General, string StageA, string Tile)
     internal static Dispatch Select(Func<string, bool> has, bool life, bool b0)
     {
         bool wide = has("avx512f") && has("avx512bw") && has("avx512dq") && has("avx512vl");
-        bool pop = wide && has("avx512vpopcntdq");
+        // VPOPCNTDQ determines the Tile24 counting method, not general SIMD support.
         bool avx2 = has("avx2");
-        string general = pop && has("bmi2") ? "AVX-512" : avx2 && has("bmi2") ? "AVX2" : "Scalar";
+        string general = wide && has("bmi2") ? "AVX-512" : avx2 && has("bmi2") ? "AVX2" : "Scalar";
         string stage = b0 ? "跳过（B0）" : !life ? general : wide ? "AVX-512" : avx2 ? "AVX2" : "Scalar";
-        string tile = life && avx2 ? (pop ? "AVX-512" : "AVX2") : "未启用";
+        string tile = !life || !avx2 ? "未启用" : !wide ? "AVX2" :
+            has("avx512vpopcntdq") ? "AVX-512 · VPOPCNTDQ" : "AVX-512 · BW";
         return new(general, stage, tile);
     }
 }
@@ -25,7 +26,7 @@ internal record Dispatch(string General, string StageA, string Tile)
 public partial class Studio
 {
     static readonly (string Key, string Name)[] Flags = [
-        ("avx2","AVX2"),("bmi2","BMI2"),("avx512f","AVX-512F"),("avx512bw","AVX-512BW"),
+        ("popcnt","POPCNT"),("avx2","AVX2"),("bmi2","BMI2"),("avx512f","AVX-512F"),("avx512bw","AVX-512BW"),
         ("avx512dq","AVX-512DQ"),("avx512vl","AVX-512VL"),("avx512vpopcntdq","AVX-512 VPOPCNTDQ")
     ];
     static void Section(StackPanel panel, string text, int top = 0)
@@ -75,7 +76,10 @@ public partial class Studio
         {
             string dataGpu = report.Source;
             var cpu = root.GetProperty("cpu_features");
-            bool Has(string key) => cpu.GetProperty(key).GetBoolean();
+            // golx checks CPUID.1:ECX[23] but omits it from rule-info JSON.
+            bool popcnt = System.Runtime.Intrinsics.X86.X86Base.IsSupported &&
+                (System.Runtime.Intrinsics.X86.X86Base.CpuId(1, 0).Ecx & (1 << 23)) != 0;
+            bool Has(string key) => key == "popcnt" ? popcnt : cpu.GetProperty(key).GetBoolean();
             var dispatch = Dispatch.Select(Has, Read("rule_kind") == "B3S23", table.StartsWith('1'));
             var model = Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0",
                 "ProcessorNameString", null)?.ToString()?.Trim() ?? RuntimeInformation.ProcessArchitecture.ToString();
@@ -91,12 +95,12 @@ public partial class Studio
             Row(body, "随机统计 · Tile24", dispatch.Tile, Blue);
             Section(body, "本机指令集", 18);
             Tags(body, Flags.Select(x => (x.Name, Has(x.Key))));
-            var note = Label("可用性由本机 golx 检测，包含操作系统对向量寄存器的支持。通用 AVX-512 路径需要上列五项 AVX-512 扩展和 BMI2，回退路径依次为 AVX2 + BMI2 和标量计算。");
+            var note = Label("通用 AVX-512 内核需要 F、BW、DQ、VL 和 BMI2。缺少 VPOPCNTDQ 时，Life 的 Tile24 可用 AVX-512 BW 计数。");
             note.TextWrapping = TextWrapping.Wrap;
             note.LineHeight = 22;
             note.Margin = new Thickness(0, 4, 0, 12);
             body.Children.Add(note);
-            Row(body, "版本", "Gol Desktop 0.5.0   /   golx 43ba342 · CUDA");
+            Row(body, "版本", "Gol Desktop 0.5.1   /   golx bd6344f · CUDA");
         }
         else
         {

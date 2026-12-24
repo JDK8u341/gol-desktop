@@ -45,7 +45,8 @@ public partial class Studio
             data.Rule + "    ·    " + seconds, data.Sample ? Blue : Teal);
         using var doc = JsonDocument.Parse(data.Json ?? "{}");
         var root = doc.RootElement;
-        string backend = Field(data.Text, "backend") switch
+        string engineBackend = Field(data.Text, "backend");
+        string backend = engineBackend switch
         {
             "gpu" => "GPU · CUDA", "cpu" => "CPU", "gpu-baseline" => "GPU · 基准内核", _ => ""
         };
@@ -59,7 +60,12 @@ public partial class Studio
                 long total = root.GetProperty("total_objects").GetInt64();
                 string samples = root.GetProperty("soups").GetInt64().ToString("N0");
                 Status.Text = (backend == "" ? "" : backend + "    ·    ") + $"{data.Rule}    ·    {root.GetProperty("sym")}    ·    {samples} 个样本    ·    种子 {root.GetProperty("seed")}";
-                Status.ToolTip = Status.Text;
+                if (engineBackend == "gpu" && !data.Lut.StartsWith('1') && data.Rule == "B3/S2-i34q")
+                {
+                    SetState("已完成 · 建议 CPU 复核", Status.Text, ColorOf("#975300"));
+                    Badge.Background = ColorOf("#FFF3D9");
+                    Badge.ToolTip = "该规则在相同种子下，GPU 和 CPU 的对象统计可能不同。请用同一种子切换到 CPU 复核。";
+                }
                 Summary(("对象总数", $"{total:N0}", "\uECA5"), ("对象种类", $"{items.Count:N0}", "\uE80A"),
                     ("样本 / 秒", $"{root.GetProperty("soups_per_sec").GetDouble():N0}", "\uE9D9"),
                     ("引擎耗时", $"{root.GetProperty("elapsed_sec").GetDouble():N3} s", "\uE917"));

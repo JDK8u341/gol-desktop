@@ -111,6 +111,7 @@ public partial class Studio : Window
     void SetState(string state, string status, Brush? color = null)
     {
         State.Text = state;
+        Badge.ToolTip = null;
         State.Foreground = color ?? Blue;
         Badge.Background = color == Teal ? ColorOf("#E1F7EF") : color == Red ? ColorOf("#FFEEEE") : Tint;
         Status.Text = status;

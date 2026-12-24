@@ -14,6 +14,8 @@ Gol Desktop 采用 [Apache License 2.0](LICENSE) 开源。随附的 golx 引擎�
 
 其他任务沿用 CPU 实现。工具信息页在运行时读取本机 NVIDIA 驱动，显示第一块可见 CUDA 设备的名称、显存和计算能力。
 
+**随机统计复核提示**　规则 `B3/S2-i34q` 的 CUDA 结果可能与 CPU 不同。使用种子 `desktop-update`、C1、256 个样本、4 个线程和默认逐样本统计数量时，本机测得 CPU 为 1,030 个对象，GPU 为 1,036 个。界面保留原始结果。需要复核时，在高级设置中取消自动生成种子，填入结果页显示的种子，再切换到 CPU 运行。
+
 ### 飞船枪示例
 
 在「枪搜索」中点击「载入反应示例」再开始运行。示例把缺少右侧方块的 Gosper 枪作为活跃核心，搜索方块的可行位置。打开结果可查看枪周期、每周期发射数、飞船周期和位移。切换到「随机样本」可从随机初态搜索。枪搜索不支持 B0 规则。
@@ -27,7 +29,7 @@ Gol Desktop 采用 [Apache License 2.0](LICENSE) 开源。随附的 golx 引擎�
 - **图案验证** 载入随附的滑翔机示例，默认规则下自动检测到周期 4、位移 (1, 1)。可在高级设置中选择沿用 RLE 文件头的规则。
 - **规则分析** 展示邻居数量、诞生和存活条件、对称性及规则内核。支持 B/S、INT、MAP。
 - **性能测试** 展示批处理和稀疏网格的吞吐量、初始化耗时。
-- **工具信息** 每次打开都调用该设备上的 golx rule-info。修改规则后按回车或点击重新检测。CPU 型号来自 Windows，规则内核和 7 项可用指令扩展来自 golx 的运行时检测。界面依据随包引擎的分派条件分别推算通用计算、随机统计阶段 A 和 Tile24 的路径。它显示默认条件下的选择，未对每一次指令执行做跟踪。
+- **工具信息** 每次打开都调用该设备上的 golx rule-info。修改规则后按回车或点击重新检测。CPU 型号来自 Windows，规则内核和 7 项可用指令扩展来自 golx 的运行时检测。另通过本机 CPUID 检测 POPCNT。通用 AVX-512 内核需要 F、BW、DQ、VL 和 BMI2；Life 的 Tile24 在缺少 VPOPCNTDQ 时可改用 AVX-512 BW 计数。界面依据随包引擎的分派条件分别推算通用计算、随机统计阶段 A 和 Tile24 的路径。它显示默认条件下的选择，未对每一次指令执行做跟踪。
 
 规则与飞船速度可从下拉列表选取，也能直接输入自定义值。飞船对称性会按速度方向禁用不兼容的选项。样本数支持快捷选择，数值可用加减按钮、上下键或直接输入调整。线程滑块上限由运行设备的可用逻辑处理器数决定。
 
@@ -63,14 +65,14 @@ Gol Desktop 采用 [Apache License 2.0](LICENSE) 开源。随附的 golx 引擎�
 
 ## 构建与测试
 
-在 Windows x64 安装 .NET 9 SDK、Git、CMake、LLVM Clang、CUDA Toolkit（本次使用 12.8）和 Visual Studio C++ 构建工具（含 Windows SDK、Ninja），从项目目录运行 PowerShell 7。
+在 Windows x64 安装 .NET 9 SDK、Git、CMake、LLVM Clang（含 compiler-rt）、CUDA Toolkit（本次使用 12.8）和 Visual Studio C++ 构建工具（含 Windows SDK、Ninja），从项目目录运行 PowerShell 7。
 
 ~~~powershell
 ./build.ps1
 dotnet run --project tests -c Release
 ~~~
 
-构建脚本检出 [gol-search 43ba342](https://github.com/JDK8u341/gol-search/tree/43ba3424e6068da274bbb5109c30456d09a62c42)，直接开启 GOLX_ENABLE_CUDA 编译上游源码。输出目录为 bin/v0.5.0，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。
+构建脚本检出 [gol-search bd6344f](https://github.com/JDK8u341/gol-search/tree/bd6344feb268264ce9bf8090512e958d4580bb93)，直接开启 GOLX_ENABLE_CUDA 编译上游源码。输出目录为 bin/v0.5.1，便携包为 bin/GolDesktop-win-x64.zip。已有匹配的本地 golx.exe 时可用 -ReuseEngine。
 
 桌面版使用上游 --progress-stream 协议，通过标准错误流接收 @golx 计数、@lut 规则表和 @record 完整记录。引擎采用 Apache-2.0 许可，见 golx-LICENSE.txt。
 

@@ -107,11 +107,14 @@ internal static class PagerTests
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Pump(80);
             }
-            void CheckResult(string expected)
+            void CheckResult(string expected, bool checkCensus = false)
             {
                 for (int n = 0; n < 200 && window.State.Text == "运行中"; ++n) Pump(50);
-                if (window.State.Text != "已完成" && window.State.Text != "已检测")
+                bool warn = checkCensus && window.Status.Text.StartsWith("GPU · CUDA");
+                if (warn ? window.State.Text != "已完成 · 建议 CPU 复核" :
+                    window.State.Text != "已完成" && window.State.Text != "已检测")
                     throw new Exception(window.State.Text + " " + window.Status.Text);
+                if ((window.Badge.ToolTip != null) != warn) throw new Exception("Incorrect census warning");
                 if (!Descendants(window).OfType<TextBlock>().Any(t => t.Text.Contains(expected)))
                     throw new Exception("Missing result " + expected);
             }
@@ -156,6 +159,15 @@ internal static class PagerTests
             sym.SelectedValue = "c1";
             window.Run.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             CheckResult("局部图案 · 未完成");
+            Click("随机统计");
+            Click("GPU");
+            var ruleBox = Descendants(window).OfType<ComboBox>().Single(c => AutomationProperties.GetAutomationId(c) == "rule");
+            ruleBox.Text = "B3/S2-i34q";
+            window.Run.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            CheckResult("对象总数", checkCensus: true);
+            Click("CPU");
+            window.Run.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            CheckResult("对象总数");
             Console.WriteLine("OK gun search, verification, CUDA info and ship partial UI");
         }
         finally { window.Close(); }

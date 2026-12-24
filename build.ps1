@@ -1,7 +1,7 @@
 param([switch]$ReuseEngine)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$revision = '43ba3424e6068da274bbb5109c30456d09a62c42'
+$revision = 'bd6344feb268264ce9bf8090512e958d4580bb93'
 if (!$ReuseEngine) {
     $src = "obj/gol-search-$revision"
     if (!(Test-Path "$src/.git")) {
@@ -10,7 +10,11 @@ if (!$ReuseEngine) {
     }
     git -C $src checkout --detach $revision
     if ($LASTEXITCODE) { throw 'Checkout failed' }
-    & "$src/scripts/build.ps1" -ExtraCmakeArgs "-DGOLX_ENABLE_CUDA=ON"
+    $linkConfig = (Join-Path $PSScriptRoot 'windows-clang.cmake').Replace('\', '/')
+    & "$src/scripts/build.ps1" -ExtraCmakeArgs @(
+        '-DGOLX_ENABLE_CUDA=ON',
+        "-DCMAKE_PROJECT_gol_search_INCLUDE=`"$linkConfig`""
+    )
     Copy-Item "$src/build_win/golx.exe" .
     Copy-Item "$src/LICENSE" golx-LICENSE.txt
 }
@@ -26,7 +30,7 @@ try {
     $env:GOL_DESKTOP_PROGRESS = $previous
 }
 if (!(& ./golx.exe gun --help | Select-String -SimpleMatch '--backend')) { throw 'Missing gun backend support' }
-$out = 'bin/v0.5.0'
+$out = 'bin/v0.5.1'
 dotnet publish GolDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
 if ($LASTEXITCODE) { throw 'Publish failed' }
 Copy-Item LICENSE $out/LICENSE
